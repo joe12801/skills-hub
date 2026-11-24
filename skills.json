@@ -4,7 +4,7 @@
   "skills": [
     {
       "name": "sspanel-purchase",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "path": "skills/sspanel-purchase",
       "summary": "SSPanel-UIM 面板登录、充值（微信/支付宝扫码）、等到账、扣余额购买套餐的完整付费链路，纯 HTTP 实现。",
       "triggers": [
@@ -15,9 +15,18 @@
         "续费机场/加速器",
         "查余额和套餐"
       ],
-      "requires": ["python3", "requests"],
+      "requires": [
+        "python3",
+        "requests"
+      ],
       "entry": "scripts/panel.py",
-      "tags": ["payment", "sspanel", "vmqpay", "airport", "automation"]
+      "tags": [
+        "payment",
+        "sspanel",
+        "vmqpay",
+        "airport",
+        "automation"
+      ]
     },
     {
       "name": "lovebits-netdisk",
@@ -32,9 +41,20 @@
         "网盘链接手机上打不开",
         "把文件名里的公众号广告去掉"
       ],
-      "requires": ["python3", "requests", "baidu-netdisk connector"],
+      "requires": [
+        "python3",
+        "requests",
+        "baidu-netdisk connector"
+      ],
       "entry": "scripts/lb.py",
-      "tags": ["netdisk", "baidu", "search", "share", "lovebits", "automation"]
+      "tags": [
+        "netdisk",
+        "baidu",
+        "search",
+        "share",
+        "lovebits",
+        "automation"
+      ]
     }
   ]
 }

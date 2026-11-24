@@ -78,8 +78,11 @@ def save_state(state):
     os.chmod(SESSION_FILE, 0o600)
 
 
-def get_session(args):
-    """构造带 cookie 的会话。base/gateway 优先级：命令行 > 环境变量 > 状态文件 > 默认值。"""
+def get_session(args, fresh=False):
+    """构造带 cookie 的会话。fresh=True 时不加载历史 cookie（换账号登录必须用）。
+
+    base/gateway 优先级：命令行 > 环境变量 > 状态文件 > 默认值。
+    """
     state = load_state()
     base = (args.base or os.environ.get("SSPANEL_BASE") or state.get("base") or DEFAULT_PANEL).rstrip("/")
     gateway = (
@@ -94,8 +97,9 @@ def get_session(args):
             "Referer": base + "/user",
         }
     )
-    for k, v in (state.get("cookies") or {}).items():
-        s.cookies.set(k, v)
+    if not fresh:
+        for k, v in (state.get("cookies") or {}).items():
+            s.cookies.set(k, v)
     return s, base, gateway
 
 
@@ -206,7 +210,9 @@ def parse_plans(html):
 
 # --------------------------------------------------------------------- 命令
 def cmd_login(args):
-    s, base, gateway = get_session(args)
+    # 关键：换账号登录必须用干净会话，否则旧 cookie 会让 /auth/login 直接 302 到 /user，
+    # 接口返回的是 HTML 页面而不是 {"ret":..} 的 JSON，脚本会误报“返回非 JSON”。
+    s, base, gateway = get_session(args, fresh=True)
     payload = {
         "email": args.email,
         "passwd": args.password,
@@ -223,7 +229,8 @@ def cmd_login(args):
     try:
         data = r.json()
     except Exception:
-        sys.exit(f"[FAIL] 登录接口返回非 JSON：HTTP {r.status_code} {r.text[:200]}")
+        hint = "（返回 HTML 通常是旧会话未清理，请确认已用 fresh 会话登录）"
+        sys.exit(f"[FAIL] 登录接口返回非 JSON：HTTP {r.status_code} {r.text[:200]}{hint}")
 
     if data.get("ret") != 1:
         sys.exit(f"[FAIL] 登录失败：{data.get('msg')}")
