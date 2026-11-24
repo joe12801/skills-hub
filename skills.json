@@ -55,6 +55,111 @@
         "lovebits",
         "automation"
       ]
+    },
+    {
+      "name": "meowmusic-deploy",
+      "version": "1.0.0",
+      "path": "skills/meowmusic-deploy",
+      "summary": "把 MeowMusicServer 部署到任意 Docker 主机：目录约定、devices.json 预建、compose 或单容器、镜像源四级回退（Hub/GHCR/ACR/离线 save-load）、部署后四项校验。",
+      "triggers": [
+        "在 192.168.x.x 上装一套喵喵音乐",
+        "部署 MeowMusic / MeowMusicServer",
+        "帮别人服务器装个音乐服务",
+        "换台机器重建音乐服务",
+        "docker 起 meow-music"
+      ],
+      "requires": [
+        "docker",
+        "docker compose",
+        "curl"
+      ],
+      "entry": "scripts/deploy-verify.sh",
+      "tags": [
+        "deploy",
+        "docker",
+        "meowmusic",
+        "nas",
+        "self-hosted"
+      ]
+    },
+    {
+      "name": "meowmusic-ops",
+      "version": "1.0.0",
+      "path": "skills/meowmusic-ops",
+      "summary": "远程运维已运行的 MeowMusic：密码 SSH 执行、定位部署目录、巡检容器与资源、拉新镜像重建、跨机离线传镜像、迁移 devices.json 与数据。",
+      "triggers": [
+        "把最新的推上去 / 更新音乐服务镜像",
+        "看下 NAS 上音乐服务状态",
+        "两台机器之间传镜像",
+        "目标机没外网怎么装镜像",
+        "迁移设备绑定"
+      ],
+      "requires": [
+        "python3",
+        "paramiko",
+        "docker"
+      ],
+      "entry": "scripts/rsh.py",
+      "tags": [
+        "ops",
+        "ssh",
+        "docker",
+        "remote",
+        "meowmusic"
+      ]
+    },
+    {
+      "name": "meowmusic-firmware",
+      "version": "1.0.0",
+      "path": "skills/meowmusic-firmware",
+      "summary": "小智音箱 ESP32-S3 固件（xiaozhi-music）改服务器地址、PowerShell + ESP-IDF 编译、串口自动探测、app-only/整包烧录、串口验证。",
+      "triggers": [
+        "把音箱指向另一个服务器",
+        "改 MUSIC_SERVER_URL",
+        "重新编译小智固件",
+        "烧录 ESP32-S3 / 刷固件",
+        "给第二台音箱刷同一地址"
+      ],
+      "requires": [
+        "PowerShell",
+        "ESP-IDF v5.5.4",
+        "esptool",
+        "CH340 串口"
+      ],
+      "entry": "scripts/flash.ps1",
+      "tags": [
+        "esp32",
+        "firmware",
+        "esp-idf",
+        "flash",
+        "xiaozhi"
+      ]
+    },
+    {
+      "name": "meowmusic-playback-triage",
+      "version": "1.0.0",
+      "path": "skills/meowmusic-playback-triage",
+      "summary": "ESP32 音箱播放故障定位：按固定证据链（绑定 / 有无请求 / 缓存 / 200-vs-206 / 转码 CPU / 主机资源 / 链路）把日志特征映射到根因，附 8 个真实案例。",
+      "triggers": [
+        "音箱播不出来 / 没声音",
+        "播放一卡一卡 / 播一会就停",
+        "歌单只播前几首",
+        "第一首播成别的歌",
+        "换了服务器后音箱不工作"
+      ],
+      "requires": [
+        "docker",
+        "curl",
+        "ffprobe"
+      ],
+      "entry": "scripts/triage.sh",
+      "tags": [
+        "triage",
+        "playback",
+        "esp32",
+        "diagnose",
+        "meowmusic"
+      ]
     }
   ]
 }

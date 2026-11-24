@@ -10,6 +10,10 @@
 |---|---|---|---|
 | [sspanel-purchase](skills/sspanel-purchase/SKILL.md) | 1.0.0 | SSPanel-UIM 面板登录、查余额套餐、充值下单出二维码（微信/支付宝）、轮询到账、扣余额买套餐 | `python3`、`requests` |
 | [lovebits-netdisk](skills/lovebits-netdisk/SKILL.md) | 1.0.0 | lovebits.uk 资源站登录、按片名搜索百度网盘链接，转存到本人网盘、清洗推广文件名、生成手机可识别的分享短链 | `python3`、`requests`、百度网盘连接器 |
+| [meowmusic-deploy](skills/meowmusic-deploy/SKILL.md) | 1.0.0 | 把 MeowMusic 音乐服务部署到任意 Docker 主机：目录约定、`devices.json` 预建、compose/单容器、镜像四源回退（含离线 `save/load`）、部署后四项校验 | `docker`、`docker compose`、`curl` |
+| [meowmusic-ops](skills/meowmusic-ops/SKILL.md) | 1.0.0 | 远程运维已运行实例：密码 SSH 执行、定位部署目录、巡检、拉新镜像重建、跨机离线传镜像、迁 `devices.json` | `python3`、`paramiko`、`docker` |
+| [meowmusic-firmware](skills/meowmusic-firmware/SKILL.md) | 1.0.0 | 小智音箱 ESP32-S3 固件改服务器地址、PowerShell + ESP-IDF 编译、串口自动探测、app-only/整包烧录、串口验证 | `PowerShell`、`ESP-IDF v5.5.4`、`esptool` |
+| [meowmusic-playback-triage](skills/meowmusic-playback-triage/SKILL.md) | 1.0.0 | 音箱播放故障定位：固定证据链把日志特征映射到根因（绑定/有无请求/缓存/200-vs-206/转码 CPU/主机资源/链路），附 8 个真实案例 | `docker`、`curl`、`ffprobe` |
 
 ## 安装
 
@@ -84,6 +88,39 @@ python3 lb.py search 英雄 --json       # 机器可读，便于逐条比对
 
 接口清单、错误码与踩坑记录见 [skills/lovebits-netdisk/references/api.md](skills/lovebits-netdisk/references/api.md)。
 
+## meowmusic 系列速览
+
+四个技能是同一套「自建音乐服务 + 小智音箱」按任务阶段切开的：**部署 → 运维 → 固件 → 排障**。
+按当前阶段选一个，不要拿排障技能去改部署。
+
+```bash
+# 1. 新机器部署，装完跑四项校验
+sh ~/.workbuddy/skills/meowmusic-deploy/scripts/deploy-verify.sh meow-music 2233
+
+# 2. 日常巡检 / 更新（密码走 -p 或 MEOW_SSH_PASS，不落盘）
+python3 ~/.workbuddy/skills/meowmusic-ops/scripts/rsh.py probe 192.168.2.221 \
+  --port 2222 --user joe1280 -p "$PASS"
+
+# 3. 换服务器地址后重编并烧录（自动探测 COM 口）
+powershell -File ~/.workbuddy/skills/meowmusic-firmware/scripts/flash.ps1 \
+  -Mode app -ServerUrl "http://192.168.2.221:2233"
+
+# 4. 播不出来先取证，别先改代码
+sh ~/.workbuddy/skills/meowmusic-playback-triage/scripts/triage.sh \
+  meow-music 2233 192.168.2.226
+```
+
+设计要点，每一条都对应一次真实故障：
+
+- **音频响应必须是 `200 + Content-Length`**。换成 `http.ServeContent` 后固件带 `Range: bytes=0-` 会拿到 206，而它把「读到 0 字节」当成下载结束，表现就是播几秒停一下。分流只看 Range 语义，**不要用 UA 判断设备**。
+- **`devices.json` 必须先建成文件**。路径不存在时 Docker 会把挂载点建成同名目录，绑定表永远写不进去。
+- **转码必须让路**。`nice -n 19` + `-threads 1`，播放中跳过预热，启动预热延迟 10 分钟——否则「已经缓存过的歌」也会卡，因为卡在发送侧不是取链侧。
+- **歌单下发上限 150**。ESP32 一次性解析整包 JSON，198 首会内存不足，症状是「歌单拉到了但零音频请求」。
+- **`rsh.py` 上传前先 `mkdir -p`**。NAS 运维账号常无 home 目录，目标目录刚被清理时 SFTP 会直接 `ENOENT`。
+
+故障库（8 个案例：198 首无声、206 分段、预热抢 CPU、首曲播错、换机未绑定、汽水开关、首播超时、镜像过期）见
+[skills/meowmusic-playback-triage/references/known-issues.md](skills/meowmusic-playback-triage/references/known-issues.md)。
+
 ## 仓库结构
 
 ```
@@ -94,11 +131,15 @@ skills-hub/
 │   │   ├── SKILL.md
 │   │   ├── scripts/panel.py
 │   │   └── references/api.md
-│   └── lovebits-netdisk/
-│       ├── SKILL.md
-│       ├── config.example.json
-│       ├── scripts/lb.py
-│       └── references/api.md
+│   ├── lovebits-netdisk/
+│   │   ├── SKILL.md
+│   │   ├── config.example.json
+│   │   ├── scripts/lb.py
+│   │   └── references/api.md
+│   ├── meowmusic-deploy/       # 部署 + 四项校验
+│   ├── meowmusic-ops/          # 远程运维 + 跨机传镜像
+│   ├── meowmusic-firmware/     # ESP32 编译烧录
+│   └── meowmusic-playback-triage/  # 播放故障取证
 ├── scripts/
 │   └── install.sh              # 安装 / 软链 / 列表 / 覆盖
 └── README.md
