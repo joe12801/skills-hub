@@ -416,6 +416,73 @@ def cmd_cookies(args):
             print(f'agent-browser cookies set "{k}" "{v}" --domain {urllib.parse.urlparse(state["base"]).hostname} --path /')
 
 
+def cmd_sub(args):
+    """返回订阅地址，并按协议识别内容（trojan / vmess / ss / ssr / clash）。
+
+    SSPanel 的协议专用订阅用 ?sub=N 区分：1=SSR 2=SS 3=V2Ray 4=Trojan。
+    """
+    s, base, gateway = get_session(args)
+    if not need_login(s, base):
+        sys.exit("[FAIL] 未登录或会话已过期，请先执行 login")
+
+    html = srq(s, "GET", base + "/user").text
+    tok = None
+    m = re.search(r'/link/([A-Za-z0-9]{8,})', html)
+    if m:
+        tok = m.group(1)
+    if not tok:
+        sys.exit("[FAIL] 页面中未找到订阅 token（套餐可能未生效或页面结构变化）")
+
+    # 协议 → 查询参数
+    variants = {
+        "ssr": f"{base}/link/{tok}?sub=1",
+        "ss": f"{base}/link/{tok}?sub=2",
+        "vmess": f"{base}/link/{tok}?sub=3",
+        "v2ray": f"{base}/link/{tok}?sub=3",
+        "trojan": f"{base}/link/{tok}?sub=4",
+        "clash": f"{base}/link/{tok}?clash=1",
+        "shadowrocket": f"{base}/link/{tok}?list=shadowrocket",
+    }
+
+    if args.protocol and args.protocol.lower() in variants:
+        url = variants[args.protocol.lower()]
+    else:
+        url = f"{base}/link/{tok}"
+
+    # 探测实际内容：base64 列表需先解码，Clash 直接是 YAML
+    info = {"url": url, "token": tok, "protocols": {}, "nodes": 0, "active": True}
+    body = ""
+    try:
+        r = rq("GET", url, headers={"User-Agent": "v2rayN/6.31"})
+        info["status"] = r.status_code
+        body = r.text.strip()
+    except SystemExit:
+        info["status"] = "error"
+
+    text = body
+    if body and not body.startswith(("port:", "#", "proxies:")):
+        try:
+            import base64 as _b64
+            text = _b64.b64decode(body + "=" * (-len(body) % 4)).decode("utf-8", "ignore")
+        except Exception:
+            text = body
+
+    for proto in ("trojan", "vmess", "vless", "ssr", "ss"):
+        n = len(re.findall(rf"^{proto}://", text, re.M))
+        if n:
+            info["protocols"][proto] = n
+            info["nodes"] += n
+    if "#" in text and ("已过期" in urllib.parse.unquote(text) or "过期" in urllib.parse.unquote(text)):
+        info["active"] = False
+    if args.raw:
+        info["head"] = text[:200]
+
+    info["all_urls"] = variants
+    if args.protocol:
+        info["matched"] = info["protocols"].get(args.protocol.lower(), 0)
+    out(info, args.json)
+
+
 # --------------------------------------------------------------------- 入口
 def main():
     ap = argparse.ArgumentParser(description="SSPanel 面板充值/购买 CLI")
@@ -455,6 +522,11 @@ def main():
     p.add_argument("--autorenew", action="store_true", help="开启自动续费（默认关闭）")
     p.add_argument("--keep-others", action="store_true", help="保留其他套餐自动续费（默认关闭）")
     p.set_defaults(func=cmd_buy)
+
+    p = sub.add_parser("sub", help="获取订阅地址（可指定协议，如 trojan）")
+    p.add_argument("--protocol", help="trojan / vmess / ss / ssr / clash / shadowrocket")
+    p.add_argument("--raw", action="store_true", help="附带响应前 300 字符便于核查")
+    p.set_defaults(func=cmd_sub)
 
     p = sub.add_parser("cookies", help="打印会话 cookie，可注入浏览器")
     p.add_argument("--browser-cmd", action="store_true", help="同时输出 agent-browser 注入命令")

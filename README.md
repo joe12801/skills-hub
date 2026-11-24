@@ -8,7 +8,7 @@
 
 | 技能 | 版本 | 能力 | 依赖 |
 |---|---|---|---|
-| [sspanel-purchase](skills/sspanel-purchase/SKILL.md) | 1.0.0 | SSPanel-UIM 面板登录、查余额套餐、充值下单出二维码（微信/支付宝）、轮询到账、扣余额买套餐 | `python3`、`requests` |
+| [sspanel-purchase](skills/sspanel-purchase/SKILL.md) | 1.1.0 | SSPanel-UIM 面板登录、查余额套餐、充值下单出二维码（微信/支付宝）、轮询到账、扣余额买套餐，并返回各协议订阅地址（含 Trojan） | `python3`、`requests` |
 | [lovebits-netdisk](skills/lovebits-netdisk/SKILL.md) | 1.0.0 | lovebits.uk 资源站登录、按片名搜索百度网盘链接，转存到本人网盘、清洗推广文件名、生成手机可识别的分享短链 | `python3`、`requests`、百度网盘连接器 |
 | [meowmusic-deploy](skills/meowmusic-deploy/SKILL.md) | 1.0.0 | 把 MeowMusic 音乐服务部署到任意 Docker 主机：目录约定、`devices.json` 预建、compose/单容器、镜像四源回退（含离线 `save/load`）、部署后四项校验 | `docker`、`docker compose`、`curl` |
 | [meowmusic-ops](skills/meowmusic-ops/SKILL.md) | 1.0.0 | 远程运维已运行实例：密码 SSH 执行、定位部署目录、巡检、拉新镜像重建、跨机离线传镜像、迁 `devices.json` | `python3`、`paramiko`、`docker` |
@@ -56,6 +56,7 @@ python3 panel.py plans                         # 套餐 id、价格、流量、�
 python3 panel.py recharge --amount 20 --type weixin --qr ./qr.png
 python3 panel.py wait --order 2026... --timeout 120
 python3 panel.py buy --shop 1
+python3 panel.py sub --protocol trojan         # 拿 Trojan 订阅地址
 ```
 
 设计要点：

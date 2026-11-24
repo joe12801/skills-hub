@@ -20,6 +20,7 @@ description: 在 SSPanel-UIM 机场/游戏加速器面板上完成登录、查�
 4. **到账以面板余额为准**，不要只信网关的 `checkOrder`（实测会滞后，返回"未支付"但余额已到账）。
 5. 密码只从用户消息读取、通过命令行参数传入，**不要写进回复、日志或状态文件**；会话 cookie 存 `~/.cache/sspanel-purchase/session.json`（权限 600）。
 6. 买完必须回读用户中心，用**等级 + 到期时间 + 余额**三项交叉验证，再汇报。
+7. **买完必须把订阅地址一并返回**，并优先给 Trojan：`sub --protocol trojan`。用户要的就是能直接导入客户端的链接。
 
 ## 脚本
 
@@ -37,6 +38,7 @@ python3 panel.py <command>   # 全部命令支持 --json；--base/--gateway 可�
 | `status --order ID` | 查订单是否支付 | `paid`、`balance` |
 | `wait --order ID --timeout 300` | 轮询直到支付成功（退出码 2 = 超时） | `paid`、`balance` |
 | `buy --shop 1` | 扣余额买套餐 | `success`、`msg`、买后等级与到期 |
+| `sub --protocol trojan` | 取订阅地址（可指定协议） | `url`、`protocols`、`nodes`、`active`、`all_urls` |
 | `cookies --browser-cmd` | 导出 cookie / 生成注入命令 | `uid=..` / `agent-browser cookies set ..` |
 
 ## 标准执行流程
@@ -74,11 +76,19 @@ python3 panel.py plans          # 确认 shop id 与价格 ≤ 余额
 python3 panel.py buy --shop 1   # 默认关闭旧套餐自动续费；要续费加 --autorenew
 ```
 
-**第 5 步 复核与汇报**
+**第 5 步 返回订阅地址（别漏）**
+```bash
+python3 panel.py sub --protocol trojan
+```
+- `url` 就是 Trojan 订阅链接，直接给用户粘进客户端。
+- `all_urls` 里带齐其它协议：`sub=1` SSR、`sub=2` SS、`sub=3` V2Ray、`sub=4` Trojan、`clash=1` Clash、`list=shadowrocket`。
+- `active: false` 或节点名出现「账户已过期」→ 订阅返回的是占位节点，先解决账号有效期，地址本身不用换。
+
+**第 6 步 复核与汇报**
 ```bash
 python3 panel.py info
 ```
-汇报格式建议：充值到账金额 → 套餐名/价格/权益 → 买后等级与到期时间 → 余额变化。
+汇报格式建议：充值到账金额 → 套餐名/价格/权益 → 买后等级与到期时间 → 余额变化 → **Trojan 订阅地址**。
 
 ## 站点特性与坑（panel.994938.xyz 实测）
 
@@ -90,6 +100,8 @@ python3 panel.py info
 | 充值后 `checkOrder` 仍显示未支付 | 网关回调/状态滞后 | 以面板余额为准 |
 | 买套餐返回「含有自动重置系统的套餐还未过期」 | 已有未过期套餐 | 只能续费/等到期，向用户说明 |
 | 请求随机 TLS 握手超时 | 站点网络抖动 | 脚本已内置 3 次重试（`SSPANEL_RETRIES`/`SSPANEL_TIMEOUT` 可调） |
+| 订阅能打开但节点叫「账户已过期，请续费后使用」 | 账号到期时间早于当前时间（含后台手改导致日期回退） | `info` 看 `account_expire`，先修有效期，链接不变 |
+| 到期时间与预期差一年 | 后台手改日期时年份字段错位 | 以 `info` 显示的 `account_expire` 为准，跟用户确认 |
 
 ## 浏览器兜底（仅当接口不可用时）
 
