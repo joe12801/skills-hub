@@ -1,245 +1,420 @@
 # skills-hub
 
-一个轻量的 CodeBuddy 技能仓库：把跑通过的真实工作流固化成技能，随取随用。
+把真实跑通过的工作流固化成 AI 能直接执行的技能。**11 个技能，装上就能用，不用先读代码。**
 
-每个技能都是一个自包含目录，包含 `SKILL.md`（触发条件 + 流程）、`scripts/`（可直接执行的代码）、`references/`（接口与规范细节）。安装后由 CodeBuddy 按上下文自动加载。
+新人只要走完下面四步，五分钟内就能让技能跑起来：**装 → 认 → 挑 → 开**。
 
-## 已收录技能
-
-| 技能 | 版本 | 能力 | 依赖 |
-|---|---|---|---|
-| [gha-docker-deploy](skills/gha-docker-deploy/SKILL.md) | 1.0.0 | GitHub Actions 构建 + 自托管部署管线：构建与部署拆两个 workflow（避免并发组互卡）、多架构推多 registry、镜像多源回退（ACR/Hub/GHCR）、部署机连不上 github.com 时的四级文件兜底、健康检查 | `GitHub Actions`、`docker`、`curl` |
-| [web-api-error-contract](skills/web-api-error-contract/SKILL.md) | 1.0.0 | 修前后端错误契约不一致（`Unexpected token ... is not valid JSON`、只报「网络错误」）：服务端统一 JSON 错误、客户端先 text 再 parse、中间件不遗漏、错误文案面向用户 | 任意前后端 |
-| [sspanel-purchase](skills/sspanel-purchase/SKILL.md) | 1.1.0 | SSPanel-UIM 面板登录、查余额套餐、充值下单出二维码（微信/支付宝）、轮询到账、扣余额买套餐，并返回各协议订阅地址（含 Trojan） | `python3`、`requests` |
-| [lovebits-netdisk](skills/lovebits-netdisk/SKILL.md) | 1.0.0 | lovebits.uk 资源站登录、按片名搜索百度网盘链接，转存到本人网盘、清洗推广文件名、生成手机可识别的分享短链 | `python3`、`requests`、百度网盘连接器 |
-| [meowmusic-deploy](skills/meowmusic-deploy/SKILL.md) | 1.0.0 | 把 MeowMusic 音乐服务部署到任意 Docker 主机：目录约定、`devices.json` 预建、compose/单容器、镜像四源回退（含离线 `save/load`）、部署后四项校验 | `docker`、`docker compose`、`curl` |
-| [meowmusic-ops](skills/meowmusic-ops/SKILL.md) | 1.1.0 | 远程运维已运行实例：密码 SSH 执行、定位部署目录、巡检、拉新镜像重建、跨机离线传镜像、迁 `devices.json`；多实例并存时先确认哪台真有人播 | `python3`、`paramiko`、`docker` |
-| [meowmusic-firmware](skills/meowmusic-firmware/SKILL.md) | 1.0.0 | 小智音箱 ESP32-S3 固件改服务器地址、PowerShell + ESP-IDF 编译、串口自动探测、app-only/整包烧录、串口验证 | `PowerShell`、`ESP-IDF v5.5.4`、`esptool` |
-| [meowmusic-playback-triage](skills/meowmusic-playback-triage/SKILL.md) | 1.1.0 | 音箱播放故障定位：先确认设备连的是哪台实例，再用固定证据链（绑定/有无请求/缓存/冷热首字节对比/200-vs-206/转码 CPU/主机资源/链路）把日志特征映射到根因，附 9 个真实案例 | `docker`、`curl`、`ffprobe` |
-| [windows-remote-ops](skills/windows-remote-ops/SKILL.md) | 1.0.0 | 给一台 Windows 开通并验证远程通道：RDP（注册表 + 防火墙 + 用户组）、OpenSSH 免密（Administrator 公钥的真实位置）、空密码拦截、防火墙与服务配置备份还原、生成双击即用的 `.rdp` | `PowerShell`、`OpenSSH`、`mstsc`、`bash` |
-| [gha-selfhosted-fleet](skills/gha-selfhosted-fleet/SKILL.md) | 1.0.0 | 把多台自建主机接进 GitHub Actions：runner 装成 systemd 服务、label 规划、矩阵工作流一次推多机、离线 runner 导致 job 永久 queued 的处置、国内拉包与拉镜像的四级回退 | `gh`、`docker`、`bash` |
-| [fnos-nas-docker](skills/fnos-nas-docker/SKILL.md) | 1.0.0 | 飞牛 fnOS 上把 Docker 跑起来并可靠拉镜像：dockermgr 接管配置导致的启动失败、`/var/lib/docker` 未初始化、Hub 不可用的四级回退、配置被 heredoc 写成空文件 | `docker`、`docker compose`、`bash` |
-
-## 安装
-
-本仓库为**私有**，两条获取路径：
-
-**路径一：有仓库权限（协作者）**
-
-```bash
-git clone <repo-url> skills-hub && cd skills-hub
-
-./scripts/install.sh                    # 安装全部技能（复制到 ~/.codebuddy/skills）
-./scripts/install.sh sspanel-purchase   # 只装某个
-./scripts/install.sh --link             # 软链安装：改源码即时生效
-./scripts/install.sh --list             # 列出仓库内技能
-./scripts/install.sh --force            # 覆盖同名旧版本
+```
+本仓库 11 个技能
+├── 账号与资源    sspanel-purchase · lovebits-netdisk
+├── 小智音乐服务  meowmusic-deploy · meowmusic-ops · meowmusic-firmware · meowmusic-playback-triage
+├── 基础设施      windows-remote-ops · fnos-nas-docker
+└── 流水线与接口  gha-selfhosted-fleet · gha-docker-deploy · web-api-error-contract
 ```
 
-**路径二：拿到 zip 包（无仓库权限）**
+---
+
+## 一、先搞清楚它是什么
+
+一个「技能（skill）」就是一个自包含目录：
+
+```
+skills/<技能名>/
+├── SKILL.md        # 什么时候触发 + 怎么做（AI 读的就是这个）
+├── scripts/        # 可直接执行的脚本，不用手写命令
+└── references/     # 接口细节、踩坑记录、故障案例库
+```
+
+装到技能目录后，AI 会根据你说的话自动判断该不该加载它——**你不需要记命令，说出你的意图就行**。但每个技能也都能脱离 AI 单独用，`scripts/` 里的脚本都是普通 shell / Python / PowerShell。
+
+十一个技能的 `SKILL.md` 都遵守同一条底线：**开头写「何时使用 / 不适用」，正文列「铁律」，每条铁律后面跟着一次真实踩过的坑。** 所以照着做，等于跳过了我们踩过的所有弯路。
+
+---
+
+## 二、上手四步
+
+### 步骤 0 · 检查环境
 
 ```bash
-unzip skills-hub.zip -d skills-hub && cd skills-hub
+git --version          # 必需
+bash --version         # 必需（Windows 用 Git Bash，不要用 cmd）
+python3 -V             # 部分技能需要：sspanel / lovebits / meowmusic-ops
+docker -v              # 部分技能需要：meowmusic / fnos / gha
+
+pip install requests          # sspanel-purchase、lovebits-netdisk
+pip install paramiko          # meowmusic-ops（密码 SSH）
+```
+
+不需要全装。**按你要用的技能装依赖**，对照第五节每个技能的「依赖」一行。
+
+### 步骤 1 · 拿到仓库
+
+```bash
+# 有访问权限
+git clone https://github.com/joe12801/skills-hub && cd skills-hub
+
+# 私有仓库要带令牌
+git clone https://<你的用户名>:<PAT>@github.com/joe12801/skills-hub
+```
+
+### 步骤 2 · 安装
+
+```bash
+# WorkBuddy（推荐，绝大多数人在用这个）
 CODEBUDDY_SKILLS_DIR=~/.workbuddy/skills ./scripts/install.sh
+
+# CodeBuddy
+./scripts/install.sh
+
+# 只装一个
+CODEBUDDY_SKILLS_DIR=~/.workbuddy/skills ./scripts/install.sh windows-remote-ops
+
+# 开发模式：软链安装，改源码立即生效
+CODEBUDDY_SKILLS_DIR=~/.workbuddy/skills ./scripts/install.sh --link
+
+# 覆盖同名旧版
+CODEBUDDY_SKILLS_DIR=~/.workbuddy/skills ./scripts/install.sh --force
 ```
 
-或者更直接：把 `skills/<技能名>/` 整个目录复制到 `~/.workbuddy/skills/`（WorkBuddy）
-或 `~/.codebuddy/skills/`（CodeBuddy）下，效果相同。
+不想用脚本也行：把 `skills/<技能名>/` 整个目录**复制**到 `~/.workbuddy/skills/`（WorkBuddy）或 `~/.codebuddy/skills/`（CodeBuddy）下，完全等价。
 
-自定义安装目录：`CODEBUDDY_SKILLS_DIR=/path/to/skills ./scripts/install.sh`。
-装完把 `config.example.json` 复制成 `config.json` 填凭据；`requests` 需自行 `pip install`。
-安装完成后通常需要重启会话，技能才会出现在可用列表中。
-
-## sspanel-purchase 速览
+### 步骤 3 · 确认装上了
 
 ```bash
-cd ~/.codebuddy/skills/sspanel-purchase/scripts
+./scripts/install.sh --list                       # 仓库里有哪些技能
+ls ~/.workbuddy/skills/                           # 已装了哪些
+head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/description 就对了
+```
+
+**装完要重启一次会话**，技能才会出现在可用列表里。这一步最容易忘，装完没反应先检查它。
+
+### 步骤 4 · 第一次调用
+
+不用背命令，直接说场景。例如：
+
+| 你说 | 会发生什么 |
+|---|---|
+| 「帮我把这台 Windows 开远程桌面」 | 加载 `windows-remote-ops`，先做基线探测，再给你带 `-Apply` 的执行方案 |
+| 「飞牛上 docker 起不来」 | 加载 `fnos-nas-docker`，跑体检脚本定位是服务层还是 dockermgr 层 |
+| 「音箱一卡一卡的」 | 加载 `meowmusic-playback-triage`，先取证，不动代码 |
+| 「CI 一直卡在 pending」 | 加载 `gha-docker-deploy`，先查是不是并发组被 queued job 占死了 |
+
+**新人建议第一站选 `windows-remote-ops` 或 `fnos-nas-docker`**：这两个技能见效最快、不需要已有服务、跑完能立刻看到结果。
+
+---
+
+## 三、十一个技能全景
+
+| 技能 | 版本 | 一句话 | 依赖 | 入口 |
+|---|---|---|---|---|
+| [sspanel-purchase](skills/sspanel-purchase/SKILL.md) | 1.1.0 | 机场面板登录、查余额、扫码充值、买套餐、返回订阅地址 | `python3` `requests` | `panel.py` |
+| [lovebits-netdisk](skills/lovebits-netdisk/SKILL.md) | 1.0.0 | 资源站搜片 → 转存百度网盘 → 清洗文件名 → 发短链 | `python3` `requests` + 网盘连接器 | `lb.py` |
+| [meowmusic-deploy](skills/meowmusic-deploy/SKILL.md) | 1.0.0 | 把音乐服务部署到任意 Docker 主机，装完自动四项校验 | `docker` `curl` | `deploy-verify.sh` |
+| [meowmusic-ops](skills/meowmusic-ops/SKILL.md) | 1.1.0 | 已跑实例的日常运维：巡检、更新镜像、跨机传镜像、迁数据 | `python3` `paramiko` `docker` | `rsh.py` |
+| [meowmusic-firmware](skills/meowmusic-firmware/SKILL.md) | 1.0.0 | 改音箱服务器地址、编译 ESP32-S3、自动探口烧录 | `PowerShell` `ESP-IDF` `esptool` | `flash.ps1` |
+| [meowmusic-playback-triage](skills/meowmusic-playback-triage/SKILL.md) | 1.1.0 | 播放故障取证：9 步证据链 + 9 个真实案例 | `docker` `curl` `ffprobe` | `triage.sh` |
+| [windows-remote-ops](skills/windows-remote-ops/SKILL.md) | 1.0.0 | 开通 RDP + SSH 免密，备份还原防火墙与服务配置 | `PowerShell` `OpenSSH` | `enable-remote.ps1` |
+| [fnos-nas-docker](skills/fnos-nas-docker/SKILL.md) | 1.0.0 | 飞牛 fnOS 上把 Docker 跑起来、拉得动镜像 | `docker` `bash` | `fnos-docker-doctor.sh` |
+| [gha-selfhosted-fleet](skills/gha-selfhosted-fleet/SKILL.md) | 1.0.0 | 多台主机接进 Actions：runner 常驻 + 矩阵一次推多机 | `gh` `docker` | `install-runner.sh` |
+| [gha-docker-deploy](skills/gha-docker-deploy/SKILL.md) | 1.0.0 | 单个项目的构建 → 部署流水线：多架构推多仓库、四级文件兜底 | `GitHub Actions` `docker` | `templates/deploy-selfhosted.yml` |
+| [web-api-error-contract](skills/web-api-error-contract/SKILL.md) | 1.0.0 | 修「只报网络错误 / Unexpected token」这类错误契约问题 | 任意前后端 | `audit.sh` |
+
+机器可读索引在 [skills.json](skills.json)（含全部触发词），脚本要按名称检索技能时读它。
+
+---
+
+## 四、按场景挑技能
+
+**先看这张表，别硬套。** 每个技能都写了「不适用」的情况，走错门会白忙一场。
+
+| 我想…… | 用这个 | 不要用 |
+|---|---|---|
+| 远程操控一台 Windows | `windows-remote-ops` | ~~meowmusic-ops~~（那是 Linux/NAS） |
+| 飞牛 NAS 上装容器 / docker 起不来 / 拉镜像超时 | `fnos-nas-docker` | ~~meowmusic-deploy~~（它假设 Docker 已就绪） |
+| 新机器从零装一套音乐服务 | `meowmusic-deploy` | ~~meowmusic-ops~~（那是对已有实例） |
+| 给在跑的音乐服务更新镜像 / 看状态 | `meowmusic-ops` | — |
+| 换音乐服务器地址，要重刷音箱 | `meowmusic-firmware` | ~~meowmusic-ops~~ |
+| 音箱不出声 / 卡 / 歌单一首不播 | `meowmusic-playback-triage` | ~~meowmusic-firmware~~（先确认是服务端问题） |
+| 给**一个项目**配 CI：push 完出镜像并部署 | `gha-docker-deploy` | ~~gha-selfhosted-fleet~~（那管的是机器） |
+| 把**多台机器**变成部署目标 / runner 掉线 / job 卡 queued | `gha-selfhosted-fleet` | ~~gha-docker-deploy~~（那管的是流水线） |
+| 前端只弹「网络错误」，控制台 `Unexpected token` | `web-api-error-contract` | —（不是网络问题，别去查 DNS） |
+| 机场面板充值 / 买套餐 / 拿订阅 | `sspanel-purchase` | — |
+| 资源站找片并转存到自己网盘 | `lovebits-netdisk` | — |
+
+两个 GitHub Actions 技能最容易选错，记一句：**`gha-selfhosted-fleet` 管「机器进得来」，`gha-docker-deploy` 管「流水线跑得通」**。两台以上机器 + 一次推多台，是前者；单项目构建推镜像再部署一台，是后者。
+
+**小智音乐这四个是同一套系统的四个阶段**：部署 → 运维 → 固件 → 排障。按你当前所处的阶段选一个，别拿排障技能去改部署。判断不了就先跑排障技能的第 0 步（三个问题，30 秒缩小范围）。
+
+---
+
+## 五、逐个开：最短可用路径
+
+下面每个技能都只用 `$SKILLS` 一个变量，先执行一次：
+
+```bash
+SKILLS=~/.workbuddy/skills        # CodeBuddy 用户改成 ~/.codebuddy/skills
+```
+
+### 1. windows-remote-ops — 给一台 Windows 开远程
+
+```powershell
+# 目标机，管理员 PowerShell。先不带 -Apply 预览，确认无误再加 -Apply 执行
+powershell -ExecutionPolicy Bypass -File $SKILLS\windows-remote-ops\scripts\enable-remote.ps1 `
+  -EnableRdp -EnableSsh -PublicKey "ssh-ed25519 AAAA..." -Apply
+
+# 改动前先备份（防火墙 .wfw + sshd_config + RDP 注册表 + 自动生成 RESTORE.md）
+powershell -ExecutionPolicy Bypass -File $SKILLS\windows-remote-ops\scripts\backup-firewall.ps1
+```
+
+```bash
+# 本机：生成双击即用的 .rdp（CRLF 行尾，已验证）
+sh $SKILLS/windows-remote-ops/scripts/make-rdp.sh 100.106.18.71 Administrator ~/Desktop/win.rdp
+```
+
+**必须知道的坑**：Administrator 的公钥**不在** `C:\Users\Administrator\.ssh\`。`Match Group administrators` 把它指到了 `C:\ProgramData\ssh\administrators_authorized_keys`，且 ACL 只允许 Administrators + SYSTEM，否则 sshd 静默忽略，症状是永远 `Permission denied (publickey)`。**空密码账户会同时拒绝 RDP 和 SSH，而报错完全不提密码**——先设密码。
+
+细节见 [references/pitfalls.md](skills/windows-remote-ops/references/pitfalls.md)。
+
+### 2. fnos-nas-docker — 飞牛上把 Docker 跑起来
+
+```bash
+sudo sh $SKILLS/fnos-nas-docker/scripts/fnos-docker-doctor.sh    # 一次输出 10 项体检结果
+```
+
+**必须知道的坑**：
+- 别手改 `/etc/docker/daemon.json`，它由 `dockermgr` 托管，改了会被覆盖。
+- 看到 `dockermgr.conf load failed` + `/var/lib/docker` 不存在 → **不是配置错，是 Docker 从没被启用过**，去飞牛「应用中心 → Docker」点启用，别手工补目录。
+- `echo "$PASS" | sudo -S tee <<EOF` 会把配置写成 **0 字节文件**且不报错，heredoc 被前一个管道吃掉了。
+
+细节见 [references/pitfalls.md](skills/fnos-nas-docker/references/pitfalls.md)。
+
+### 3. gha-selfhosted-fleet — 多台机器自动部署
+
+```bash
+# 1) 取注册令牌（1 小时有效，用完即废）
+TOKEN=$(gh api -X POST repos/owner/repo/actions/runners/registration-token --jq .token)
+
+# 2) 装到目标机，注册成 systemd 服务
+sudo sh $SKILLS/gha-selfhosted-fleet/scripts/install-runner.sh \
+  --repo owner/repo --token "$TOKEN" --labels ARM64,nas --user joe1280 --dir /vol1/runner
+
+# 3) 每次推送前看一眼，别让离线 runner 把 job 挂死
+sh $SKILLS/gha-selfhosted-fleet/scripts/fleet-status.sh owner/repo
+```
+
+**必须知道的坑**：
+- **离线 runner 会让 job 永久 `queued`**，而排队不受 `timeout-minutes` 约束，只能手动 cancel。
+- **job 级 `if` 不能引用 `matrix.*`**（报 `Unrecognized named-value`）。要排除一台机器，把它从矩阵里删掉。
+- runner 安装包**别续传**，断点续传会混段导致 `gzip: unexpected end of file`，删掉整包走代理重下。
+
+矩阵写法见 [references/workflow-matrix.md](skills/gha-selfhosted-fleet/references/workflow-matrix.md)。
+
+### 4. gha-docker-deploy — 给项目配构建 → 部署流水线
+
+```bash
+# 体检现有 workflow：YAML 能否解析 + 触发条件 + 关键防护项
+sh $SKILLS/gha-docker-deploy/scripts/check-workflows.sh .github/workflows
+
+# 两个模板直接抄进 .github/workflows/，改几处 env 即可
+#   scripts/templates/build-push.yml          多架构 + 三 registry
+#   scripts/templates/deploy-selfhosted.yml   四级兜底 + 多源回退 + 健康检查
+```
+
+**必须知道的坑**：
+- **构建和部署必须是两个 workflow、两个并发组**。部署 job 卡在离线 runner 上会永远 `queued`，把并发组占死，之后每次 push 都是 `pending` 且 jobs 为空；`cancel-in-progress` 取消不掉 queued 的 job。
+- **runner 能收到 job ≠ 部署机能访问 github.com**。前者走 `api.github.com`，后者走 `github.com:443`，经常只坏一个。所以依赖文件要四级兜底：checkout → Contents API → 本地缓存 → 部署目录存量。
+- **checkout 要掐超时**。单次连接超时就是 134 秒、还会重试 3 次，不设 `timeout-minutes: 2` 就干等 7 分钟。
+
+完整踩坑见 [references/pitfalls.md](skills/gha-docker-deploy/references/pitfalls.md)。
+
+### 5. meowmusic-deploy — 从零部署音乐服务
+
+```bash
+# 目标机上：建目录，devices.json 必须先建成「文件」
+mkdir -p /opt/meowmusic && cd /opt/meowmusic
+mkdir -p data/files data/cache
+[ -f data/devices.json ] || echo '{"devices":{}}' > data/devices.json
+
+curl -O https://raw.githubusercontent.com/joe12801/MeowMusicServer-multisource/main/deploy/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/joe12801/MeowMusicServer-multisource/main/deploy/.env.example
+docker compose pull && docker compose up -d
+
+sh $SKILLS/meowmusic-deploy/scripts/deploy-verify.sh meow-music 2233   # 四项全过才算完
+```
+
+**必须知道的坑**：
+- `devices.json` 路径不存在时，Docker 会把挂载点建成**同名目录**，绑定表永远写不进去，音箱一直「未绑定」。
+- `PLAYLIST_SONGS_MAX` 别超 150，198 首会让 ESP32 内存不足，表现为「歌单拉到了但零音频请求」。
+- 拉不动 `docker.io` 是常态，按 Hub → GHCR → 阿里云 ACR → 离线 `save/load` 四级回退。
+
+完整流程见 [SKILL.md](skills/meowmusic-deploy/SKILL.md)。
+
+### 6. meowmusic-ops — 运维已跑的实例
+
+```bash
+# 巡检快照
+python3 $SKILLS/meowmusic-ops/scripts/rsh.py probe 192.168.2.221 --port 2222 --user joe1280 -p "$PASS"
+
+# 任意命令 / 上传 / 下载
+python3 $SKILLS/meowmusic-ops/scripts/rsh.py exec <host> --port 2222 --user joe1280 -p "$PASS" -- 'docker ps'
+python3 $SKILLS/meowmusic-ops/scripts/rsh.py put  <host> ./img.tar.gz /vol1/tmp/img.tar.gz -p "$PASS"
+```
+
+**必须知道的坑**：部署目录**没有统一约定**，猜错就会在空目录里 `up -d` 起一个全新实例、连到空数据卷。动手前先确认 compose 路径、数据路径、当前镜像。**多实例并存时先认机器**——对着没人播的空实例调优是最常见的白忙一场。密码走 `-p` 或 `MEOW_SSH_PASS`，不落盘。
+
+### 7. meowmusic-firmware — 改地址并重刷音箱
+
+```powershell
+powershell -File $SKILLS\meowmusic-firmware\scripts\flash.ps1 -Mode ports     # 先看串口
+powershell -File $SKILLS\meowmusic-firmware\scripts\flash.ps1 -Mode build -ServerUrl "http://192.168.2.221:2233"
+powershell -File $SKILLS\meowmusic-firmware\scripts\flash.ps1 -Mode app       # 只刷 app，保留 WiFi 与绑定
+powershell -File $SKILLS\meowmusic-firmware\scripts\flash.ps1 -Mode full      # 整包救砖
+```
+
+**必须知道的坑**：服务器地址只有一个单点 —— `main/server_config.h` 的 `MUSIC_SERVER_URL`，所有接口由它拼接，**不要逐个改 URL**。改完先 grep 一遍有没有别处硬编码旧地址。`-Mode app` 保留 NVS，装好的 WiFi 和绑定不会丢。
+
+### 8. meowmusic-playback-triage — 播放出问题先取证
+
+```bash
+sh $SKILLS/meowmusic-playback-triage/scripts/triage.sh meow-music 2233 192.168.2.226
+
+# 判断「每首都要等十几秒」是不是冷启动转码：同一个 URL 连测两次
+sh $SKILLS/meowmusic-playback-triage/scripts/ttfb-compare.sh 谁明浪子心 王杰
+```
+
+**必须遵守**：**先取证，别先改代码。** 三个问题 30 秒缩小范围——单曲能播吗？是「从来没有声音」还是「有声音但断续」？是「每首都先干等十几秒」还是「播到一半断续」？前两种和后两种的根因完全不同。
+
+**最有用的一招**：同一个 `/stream_live` URL 连测两次，第一次 `21.4s`（Cache miss，整首转码）、第二次 `0.107s`（命中缓存）——200 倍差距直接说明是冷启动转码，跟网络无关。
+
+9 个真实案例见 [references/known-issues.md](skills/meowmusic-playback-triage/references/known-issues.md)。
+
+### 9. sspanel-purchase — 面板充值与买套餐
+
+```bash
+cd $SKILLS/sspanel-purchase/scripts
 
 python3 panel.py login --email you@example.com --password '******'
-python3 panel.py info                          # 余额 / 等级 / 到期
-python3 panel.py plans                         # 套餐 id、价格、流量、周期
+python3 panel.py info                      # 余额 / 等级 / 到期
+python3 panel.py plans                     # 套餐 id、价格、流量、周期
 python3 panel.py recharge --amount 20 --type weixin --qr ./qr.png
-python3 panel.py wait --order 2026... --timeout 120
-python3 panel.py buy --shop 1
-python3 panel.py sub --protocol trojan         # 拿 Trojan 订阅地址
+python3 panel.py wait  --order 2026... --timeout 120
+python3 panel.py buy   --shop 1
+python3 panel.py sub   --protocol trojan   # 拿 Trojan 订阅地址
 ```
 
-设计要点：
+**必须知道的坑**：面板前端（Vue + jQuery）会间歇卡死、点了不跳转，但**接口一直可用**，所以全程走 HTTP 不点按钮。**二维码只有 5 分钟有效期**，过期就重新下单；**到账以面板余额为准**，网关的 `checkOrder` 会滞后。金额和套餐必须先跟人确认，二维码必须本人扫。
 
-- **纯 HTTP，不点按钮**。面板前端会间歇性卡死、点击不跳转，接口层始终可用。
-- **到账以面板余额为准**。支付网关的查询接口会滞后，不能作为唯一判据。
-- **二维码 5 分钟过期**，过期即重新下单；二维码金额可能带对账尾数，必须按页面金额支付。
-- **内置重试**。站点存在随机 TLS 握手超时，默认 3 次指数退避（`SSPANEL_RETRIES` / `SSPANEL_TIMEOUT` 可调）。
+接口清单见 [references/api.md](skills/sspanel-purchase/references/api.md)。
 
-接口细节与踩坑记录见 [skills/sspanel-purchase/references/api.md](skills/sspanel-purchase/references/api.md)。
-
-## lovebits-netdisk 速览
+### 10. lovebits-netdisk — 资源站搜片转存网盘
 
 ```bash
-cd ~/.codebuddy/skills/lovebits-netdisk
-cp config.example.json config.json     # 填站点账号密码（config.json 已被 .gitignore 排除）
+cp $SKILLS/lovebits-netdisk/config.example.json $SKILLS/lovebits-netdisk/config.json
+# 填站点账号密码（config.json 已被 .gitignore 排除，不要提交）
 
-cd scripts
-python3 lb.py login                    # 验证登录
-python3 lb.py search 潜伏6             # 打印网盘链接 + 提取码
-python3 lb.py search 英雄 --json       # 机器可读，便于逐条比对
+cd $SKILLS/lovebits-netdisk/scripts
+python3 lb.py login                 # 验证登录
+python3 lb.py search 潜伏6          # 打印网盘链接 + 提取码
+python3 lb.py search 英雄 --json    # 机器可读，便于逐条比对
 ```
 
-之后由 Agent 走连接器完成转存 → 改名 → 分享。设计要点：
+后续「转存 → 改名 → 分享」由 AI 走百度网盘连接器完成。
 
-- **搜索必须用移动端 UA**。后端按 UA 过滤，桌面 UA 对任何关键词都返回空数组，极易误判成"站点没数据"。
-- **转存是异步的**。拿到 `task_id` 只能报"已提交"，必须 `taskquery` 到 `status=success`。
-- **分享前必须清洗文件名**。资源站文件普遍带 `【微博@xxx】`「更多请关注公众号：xxx」这类推广标签。
-- **只发 `/s/1...?pwd=` 短链**。`netdisk/share?surl=` 那版在手机微信/网盘 App 里点不动。
+**必须知道的坑**：**搜索必须用移动端 UA**，桌面 UA 对任何关键词都返回空数组，极易误判成「站点没数据」（`lb.py` 已内置 iPhone UA）。**转存是异步的**，拿到 `task_id` 只能说「已提交」，必须 `taskquery` 到 `status=success`。**分享只给 `/s/1...?pwd=` 短链**，`netdisk/share?surl=` 在手机微信里点不动。
 
-接口清单、错误码与踩坑记录见 [skills/lovebits-netdisk/references/api.md](skills/lovebits-netdisk/references/api.md)。
+接口与错误码见 [references/api.md](skills/lovebits-netdisk/references/api.md)。
 
-## gha-docker-deploy 速览
-
-```bash
-# 校验仓库里的 workflow：YAML 能否解析 + 触发条件 + 关键防护项
-sh ~/.workbuddy/skills/gha-docker-deploy/scripts/check-workflows.sh .github/workflows
-
-# 两个现成模板，复制到 .github/workflows/ 改几处 env 即可
-#   scripts/templates/build-push.yml         多架构 + 三 registry
-#   scripts/templates/deploy-selfhosted.yml  四级兜底 + 多源回退 + 健康检查
-```
-
-设计要点，每条都对应一次真实故障：
-
-- **构建与部署必须两个 workflow、两个并发组**。部署 job 卡在离线 runner 上会永远 `queued`，把整个 workflow 的并发组占死，之后每次 push 的 run 都是 `pending` 且 jobs 为空；`cancel-in-progress` 取消不掉 queued 的 job，只能 `force-cancel`。
-- **部署机连不上 github.com ≠ runner 离线**。runner 能收到 job 说明 `api.github.com` 通，而 git 走的是 `github.com:443`。所以依赖文件要做四级兜底：checkout → Contents API → 本地缓存 → 部署目录存量。
-- **checkout 要掐超时**。单次连接超时就是 134 秒、还会重试 3 次，不设 `timeout-minutes: 2` 就干等 7 分钟。
-- **只 pull 主服务镜像**。`docker compose pull` 不带服务名会把第三方 sidecar 一起拉，任何一个拉不动就拖死整条部署。
-
-## web-api-error-contract 速览
+### 11. web-api-error-contract — 让失败原因显示出来
 
 ```bash
 # 扫全仓：服务端纯文本错误 + 前端裸 res.json()
-sh ~/.workbuddy/skills/web-api-error-contract/scripts/audit.sh .
+sh $SKILLS/web-api-error-contract/scripts/audit.sh .
 ```
 
-设计要点：
+**必须知道的坑**：看到 `Unexpected token 'e', "email alre"... is not valid JSON` 这种报错，**不是网络问题**——服务端返回了纯文本「email already exists」，前端拿它当 JSON 解析。修法三条：服务端**所有**错误（含参数校验、鉴权、限流、panic 兜底）都返 JSON；客户端别裸 `res.json()`，先 `text()` 再 `try JSON.parse`；返回给用户的是中文人话，打到日志的是原文。
 
-- **服务端错误一律 JSON**。`http.Error` / `res.send("text")` 返回的是 text/plain，前端 `res.json()` 必炸，真实原因（邮箱已注册）被一句「网络错误」盖住。
-- **客户端先 text 再 try parse**。这层兜住的不只是自己的服务端，还有网关 502 的 HTML 错误页。
-- **中间件最容易漏**：限流 429、鉴权 401、panic 500 都是独立函数，改 handler 时想不起来。
-- **文案三段式**：发生了什么 + 为什么 + 下一步做什么。`email already exists` → 「该邮箱已注册过，请直接登录」，后面再挂一个「去登录 →」。
+审计清单见 [references/checklist.md](skills/web-api-error-contract/references/checklist.md)。
 
-## meowmusic 系列速览
+---
 
-四个技能是同一套「自建音乐服务 + 小智音箱」按任务阶段切开的：**部署 → 运维 → 固件 → 排障**。
-按当前阶段选一个，不要拿排障技能去改部署。
+## 六、依赖与凭据速查
 
-```bash
-# 1. 新机器部署，装完跑四项校验
-sh ~/.workbuddy/skills/meowmusic-deploy/scripts/deploy-verify.sh meow-music 2233
+| 需要什么 | 哪些技能要 | 怎么准备 |
+|---|---|---|
+| `bash` + `git` | 全部 | 系统自带（Windows 用 Git Bash） |
+| `python3` + `requests` | sspanel、lovebits | `pip install requests` |
+| `python3` + `paramiko` | meowmusic-ops | `pip install paramiko` |
+| `docker` + `compose` | meowmusic 三件套、gha 两个、fnos | 见 `fnos-nas-docker` |
+| `curl` + `ffprobe` | meowmusic-deploy、triage | `ffprobe` 属 ffmpeg 包 |
+| PowerShell 5.1 | windows-remote-ops、meowmusic-firmware | Windows 自带 |
+| ESP-IDF v5.5.4 | meowmusic-firmware | 见 [build-env.md](skills/meowmusic-firmware/references/build-env.md) |
+| `gh` CLI | gha-selfhosted-fleet、gha-docker-deploy | `export GH_TOKEN=...` |
+| 百度网盘连接器 | lovebits-netdisk | 在客户端里连一次，授权后即可 |
+| 一个前后端项目 | web-api-error-contract | 无需额外依赖，纯审计脚本 |
 
-# 2. 日常巡检 / 更新（密码走 -p 或 MEOW_SSH_PASS，不落盘）
-python3 ~/.workbuddy/skills/meowmusic-ops/scripts/rsh.py probe 192.168.2.221 \
-  --port 2222 --user joe1280 -p "$PASS"
+**凭据规则（全仓库统一）**：密码只走命令行参数或环境变量（`MEOW_SSH_PASS` / `GH_TOKEN` / `SSPANEL_*`），文件权限 600，**绝不写进 SKILL.md、日志或 git**。`config.json`、`.env` 都已在 `.gitignore` 里。
 
-# 3. 换服务器地址后重编并烧录（自动探测 COM 口）
-powershell -File ~/.workbuddy/skills/meowmusic-firmware/scripts/flash.ps1 \
-  -Mode app -ServerUrl "http://192.168.2.221:2233"
+---
 
-# 4. 播不出来先取证，别先改代码
-sh ~/.workbuddy/skills/meowmusic-playback-triage/scripts/triage.sh \
-  meow-music 2233 192.168.2.226
-```
+## 七、常见问题
 
-设计要点，每一条都对应一次真实故障：
+**装完技能没出现？**
+没重启会话。技能列表在会话启动时加载。还不行就 `ls ~/.workbuddy/skills/<名字>/SKILL.md` 确认路径，再用 `head -3` 看 frontmatter 里有没有 `name:` 和 `description:`。
 
-- **音频响应必须是 `200 + Content-Length`**。换成 `http.ServeContent` 后固件带 `Range: bytes=0-` 会拿到 206，而它把「读到 0 字节」当成下载结束，表现就是播几秒停一下。分流只看 Range 语义，**不要用 UA 判断设备**。
-- **`devices.json` 必须先建成文件**。路径不存在时 Docker 会把挂载点建成同名目录，绑定表永远写不进去。
-- **转码必须让路**。`nice -n 19` + `-threads 1`，播放中跳过预热，启动预热延迟 10 分钟——否则「已经缓存过的歌」也会卡，因为卡在发送侧不是取链侧。
-- **歌单下发上限 150**。ESP32 一次性解析整包 JSON，198 首会内存不足，症状是「歌单拉到了但零音频请求」。
-- **`rsh.py` 上传前先 `mkdir -p`**。NAS 运维账号常无 home 目录，目标目录刚被清理时 SFTP 会直接 `ENOENT`。
+**`install.sh` 报「已存在」？**
+它在保护你已有的改动。加 `--force` 覆盖，或先 `mv` 走旧目录再装。开发调试建议改用 `--link`，改源码立刻生效。
 
-故障库（8 个案例：198 首无声、206 分段、预热抢 CPU、首曲播错、换机未绑定、汽水开关、首播超时、镜像过期）见
-[skills/meowmusic-playback-triage/references/known-issues.md](skills/meowmusic-playback-triage/references/known-issues.md)。
+**装错地方了？**
+`install.sh` 默认写 `~/.codebuddy/skills`。WorkBuddy 用户必须显式指定 `CODEBUDDY_SKILLS_DIR=~/.workbuddy/skills`。
 
-## 基础设施三件套速览
+**脚本在 Windows 上跑不了？**
+`.sh` 用 Git Bash 跑，`.ps1` 用 `powershell -ExecutionPolicy Bypass -File` 跑。别在 cmd 里混用。
 
-`windows-remote-ops` / `gha-selfhosted-fleet` / `fnos-nas-docker` 覆盖"把机器接进来 → 让它能跑容器 → 让它能自动更新"这条链路，三者互相独立，可单独使用。
+**CI 一直 `pending`，jobs 列表是空的？**
+并发组被一个 `queued` 的 job 占死了，`cancel-in-progress` 取消不掉它，只能强制 cancel。根因通常是构建和部署写在同一个 workflow、共用一个并发组 —— 见 `gha-docker-deploy` 第 1 条铁律。
 
-```bash
-# 1. Windows 开远程（目标机，管理员 PowerShell）
-powershell -ExecutionPolicy Bypass -File ~/.workbuddy/skills/windows-remote-ops/scripts/enable-remote.ps1 \
-  -EnableRdp -EnableSsh -PublicKey "ssh-ed25519 AAAA..." -Apply
+**技能会不会自动改我的机器？**
+不会。带副作用的脚本（`enable-remote.ps1`、`install-runner.sh`、`fnos-docker-doctor.sh`）都要求显式 `-Apply` 或 `sudo`，默认只输出诊断结果。**改防火墙/配置前，先跑对应的 backup 脚本。**
 
-# 改动前备份（防火墙 / sshd / RDP 规则 + 生成 RESTORE.md）
-powershell -ExecutionPolicy Bypass -File ~/.workbuddy/skills/windows-remote-ops/scripts/backup-firewall.ps1
+**多个技能冲突怎么办？**
+不会冲突。每个技能是独立目录，AI 按触发词选一个加载。只有同一件事被两个技能覆盖时才需要挑——第四节的表已经排好了。
 
-# 生成双击即用的 .rdp（CRLF + 纯 ASCII）
-sh ~/.workbuddy/skills/windows-remote-ops/scripts/make-rdp.sh 100.106.18.71 Administrator ~/Desktop/win.rdp
+---
 
-# 2. 飞牛 Docker 体检（一次输出判断根因所需的全部信息）
-sudo sh ~/.workbuddy/skills/fnos-nas-docker/scripts/fnos-docker-doctor.sh
+## 八、加一个新技能
 
-# 3. 把 runner 装到 NAS 上（token 在任意有权限的机器上取）
-TOKEN=$(gh api -X POST repos/owner/repo/actions/runners/registration-token --jq .token)
-sudo sh ~/.workbuddy/skills/gha-selfhosted-fleet/scripts/install-runner.sh \
-  --repo owner/repo --token "$TOKEN" --labels ARM64,nas --user joe1280 --dir /vol1/runner
+1. 建目录 `skills/<skill-name>/`，写 `SKILL.md`。frontmatter 必须含 `name` 与 `description`，**description 要写清楚「何时触发」**，AI 靠它判断加载时机。
+2. 正文结构照现有技能抄：**何时使用 / 不适用 → 铁律（每条对应一次真实踩坑）→ 分步流程 → 参考**。
+3. 可执行逻辑放 `scripts/`，接口细节和案例库放 `references/`，**不要把长文档塞进 SKILL.md**。
+4. 在 `skills.json` 与本文第三节表格中登记（版本、触发词、依赖、入口）。
+5. `./scripts/install.sh --link <skill-name>` 自测，脚本过一遍 `bash -n` / `sh -n`，再提交。
 
-# 每次推送前看一眼，别让离线 runner 把 job 挂死
-sh ~/.workbuddy/skills/gha-selfhosted-fleet/scripts/fleet-status.sh owner/repo
-```
+---
 
-设计要点，每条都对应一次真实失败：
-
-- **空密码的 Windows 会同时拒绝 RDP 和 SSH**，而报错完全不提密码。先设密码再谈远程。
-- **Administrator 的公钥不在 `C:\Users\Administrator\.ssh\`**。`Match Group administrators` 把它指到了 `C:\ProgramData\ssh\administrators_authorized_keys`，且 ACL 必须只有 Administrators + SYSTEM，否则 sshd 静默忽略。
-- **job 级 `if` 不能引用 `matrix.*`**（会报 `Unrecognized named-value`）。要排除一台机器，把它从矩阵里删掉。
-- **离线 runner 会让 job 永久 queued**，排队不受 `timeout-minutes` 约束，只能手动 cancel。
-- **飞牛不要手改 `/etc/docker/daemon.json`**，它由 `dockermgr` 托管；`dockermgr.conf load failed` + `/var/lib/docker` 缺失时，去管理界面启用，别手工补目录。
-- **写配置别用 `echo "$PASS" | sudo -S tee <<EOF`**，heredoc 会被前一个管道吃掉，结果写出 0 字节文件且不报错。
-
-## 仓库结构
+## 九、仓库结构
 
 ```
 skills-hub/
-├── skills.json                 # 机器可读索引（名称/版本/触发词/依赖）
+├── skills.json                 # 机器可读索引（名称 / 版本 / 触发词 / 依赖）
 ├── skills/
-│   ├── gha-docker-deploy/      # CI 构建 + 自托管部署
-│   │   ├── SKILL.md
-│   │   ├── scripts/check-workflows.sh
-│   │   ├── scripts/templates/{build-push,deploy-selfhosted}.yml
-│   │   └── references/pitfalls.md
-│   ├── web-api-error-contract/ # 前后端错误契约
-│   │   ├── SKILL.md
-│   │   ├── scripts/audit.sh
-│   │   └── references/checklist.md
-│   ├── sspanel-purchase/
-│   │   ├── SKILL.md
-│   │   ├── scripts/panel.py
-│   │   └── references/api.md
-│   ├── lovebits-netdisk/
-│   │   ├── SKILL.md
-│   │   ├── config.example.json
-│   │   ├── scripts/lb.py
-│   │   └── references/api.md
+│   ├── sspanel-purchase/       # 面板充值 + 订阅
+│   ├── lovebits-netdisk/       # 资源站 → 百度网盘
 │   ├── meowmusic-deploy/       # 部署 + 四项校验
 │   ├── meowmusic-ops/          # 远程运维 + 跨机传镜像
-│   ├── meowmusic-firmware/     # ESP32 编译烧录
+│   ├── meowmusic-firmware/     # ESP32-S3 编译烧录
 │   ├── meowmusic-playback-triage/  # 播放故障取证
-│   ├── windows-remote-ops/     # Windows RDP + SSH 免密 + 配置备份
+│   ├── windows-remote-ops/     # RDP + SSH 免密 + 配置备份
+│   ├── fnos-nas-docker/        # 飞牛 fnOS 的 Docker 修复与加速
 │   ├── gha-selfhosted-fleet/   # Actions runner 集群 + 矩阵部署
-│   └── fnos-nas-docker/        # 飞牛 fnOS 的 Docker 修复与加速
+│   ├── gha-docker-deploy/      # 单项目构建 + 部署流水线与模板
+│   └── web-api-error-contract/ # 前后端错误契约统一与审计
 ├── scripts/
 │   └── install.sh              # 安装 / 软链 / 列表 / 覆盖
 └── README.md
 ```
 
-> 安装目录默认 `~/.codebuddy/skills`。WorkBuddy 的用户级技能目录是 `~/.workbuddy/skills`，
-> 用 `CODEBUDDY_SKILLS_DIR=~/.workbuddy/skills ./scripts/install.sh` 即可装到那边。
-
-## 新增技能
-
-1. 建目录 `skills/<skill-name>/`，写 `SKILL.md`，frontmatter 必须含 `name` 与 `description`（description 要写清楚**何时触发**）。
-2. 可执行逻辑放 `scripts/`，接口细节放 `references/`，不要把长文档塞进 SKILL.md。
-3. 在 `skills.json` 与本文表格中登记。
-4. `./scripts/install.sh --link <skill-name>` 自测，验证通过后提交。
+> 默认安装目录 `~/.codebuddy/skills`。WorkBuddy 的用户级技能目录是 `~/.workbuddy/skills`，
+> 用 `CODEBUDDY_SKILLS_DIR=~/.workbuddy/skills ./scripts/install.sh` 装到那边。
 
 ## License
 
