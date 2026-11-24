@@ -1,0 +1,180 @@
+# 双架构构建 + 三 registry 发布模板。
+# 用法：复制进 .github/workflows/，把 __REPO_NAME__ / __HEALTH_PATH__ / 端口 改成自己的值。
+# 凭据全部走 secrets，模板里没有任何真实域名、命名空间或账号。
+#
+# 必需 secrets：无（GHCR 用内置 GITHUB_TOKEN）
+# 可选 secrets：DOCKERHUB_USERNAME / DOCKERHUB_TOKEN
+#               ACR_REGISTRY / ACR_NAMESPACE / ACR_USERNAME / ACR_PASSWORD
+# 未配置可选 secrets 时自动跳过对应 registry，不会失败。
+
+name: Docker
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REPO_NAME: __REPO_NAME__
+  HEALTH_PATH: __HEALTH_PATH__
+  APP_PORT: __APP_PORT__
+
+jobs:
+  # 1) 先单架构真实起容器，确认运行时依赖齐全再发布
+  smoke:
+    name: build & smoke test (amd64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: ${{ env.REPO_NAME }}:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Run container and probe health
+        run: |
+          docker run -d --name smoke -p "${{ env.APP_PORT }}:${{ env.APP_PORT }}" "${{ env.REPO_NAME }}:smoke"
+          ok=0
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 3 "http://127.0.0.1:${{ env.APP_PORT }}${{ env.HEALTH_PATH }}" > /tmp/health.json; then ok=1; break; fi
+            sleep 2
+          done
+          echo "--- health ---"; cat /tmp/health.json 2>/dev/null || true
+          echo "--- runtime deps ---"
+          docker exec smoke node --version || echo "!! 容器缺 Node.js（yt-dlp JS challenge 会失败）"
+          docker exec smoke ffmpeg -version | head -1 || echo "!! 容器缺 ffmpeg"
+          echo "--- /app 内容（不应出现 .env / cookies）---"
+          docker exec smoke sh -c 'ls -a /app' || true
+          docker logs smoke 2>&1 | tail -15
+          test "$ok" = "1"
+      - name: Cleanup
+        if: always()
+        run: docker rm -f smoke || true
+
+  publish:
+    name: publish (amd64 + arm64)
+    runs-on: ubuntu-latest
+    needs: smoke
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Read app version
+        id: ver
+        run: |
+          v=$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' app/__init__.py 2>/dev/null)
+          echo "value=${v:-dev}" >> "$GITHUB_OUTPUT"
+
+      # secrets 不能直接在 job-level if 中使用，必须用 env 中转
+      - name: Check Docker Hub secrets
+        id: dh
+        env:
+          U: ${{ secrets.DOCKERHUB_USERNAME }}
+          T: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$U" ] && [ -n "$T" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else echo "enabled=false" >> "$GITHUB_OUTPUT"; echo "跳过 Docker Hub"; fi
+
+      - name: Check Alibaba Cloud ACR secrets
+        id: acr
+        env:
+          R: ${{ secrets.ACR_REGISTRY }}
+          N: ${{ secrets.ACR_NAMESPACE }}
+          U: ${{ secrets.ACR_USERNAME }}
+          T: ${{ secrets.ACR_PASSWORD }}
+        run: |
+          if [ -n "$U" ] && [ -n "$T" ] && [ -n "$R" ] && [ -n "$N" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "registry=$R" >> "$GITHUB_OUTPUT"
+            echo "namespace=$N" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"; echo "跳过 ACR（缺 secrets）"
+          fi
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to Docker Hub
+        if: steps.dh.outputs.enabled == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Login to Alibaba Cloud ACR
+        if: steps.acr.outputs.enabled == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ steps.acr.outputs.registry }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      - name: Docker meta (GHCR)
+        id: meta_ghcr
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ env.REPO_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.ver.outputs.value }},enable={{is_default_branch}}
+            type=ref,event=tag
+            type=sha,format=short
+
+      - name: Docker meta (Docker Hub)
+        id: meta_dh
+        if: steps.dh.outputs.enabled == 'true'
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.REPO_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.ver.outputs.value }},enable={{is_default_branch}}
+            type=ref,event=tag
+            type=sha,format=short
+
+      - name: Docker meta (ACR)
+        id: meta_acr
+        if: steps.acr.outputs.enabled == 'true'
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.acr.outputs.registry }}/${{ steps.acr.outputs.namespace }}/${{ env.REPO_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.ver.outputs.value }},enable={{is_default_branch}}
+            type=ref,event=tag
+            type=sha,format=short
+
+      - name: Build and push (linux/amd64, linux/arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.meta_ghcr.outputs.tags }}
+            ${{ steps.meta_dh.outputs.tags }}
+            ${{ steps.meta_acr.outputs.tags }}
+          labels: ${{ steps.meta_ghcr.outputs.labels }}
+          # 阿里云 ACR 个人版不接受 provenance attestation（vnd.oci.empty.v1+json）
+          provenance: false
+          sbom: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

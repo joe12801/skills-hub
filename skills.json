@@ -300,6 +300,150 @@
         "backend",
         "debug"
       ]
+    },
+    {
+      "name": "github-opensource-launch",
+      "version": "1.0.0",
+      "path": "skills/github-opensource-launch",
+      "summary": "把本机跑通、含真实配置的项目安全开源到 GitHub：敏感扫描、.gitignore 白名单加固、文档脱敏、LICENSE/NOTICE/CI 补齐、创建公开仓库并用带外认证头推送（token 不落盘）、线上内容与 CI 回查。",
+      "triggers": [
+        "把这个项目做成项目传 GitHub",
+        "推到 github 并详细写出说明",
+        "整理成独立开源仓库发布",
+        "仓库怎么 404 了",
+        "把真实域名 IP 从文档里去掉",
+        "cookie 备份会不会被推上去"
+      ],
+      "requires": [
+        "bash",
+        "git",
+        "curl",
+        "python3"
+      ],
+      "entry": "scripts/audit-secrets.sh",
+      "tags": [
+        "github",
+        "opensource",
+        "security",
+        "desensitize",
+        "ci"
+      ]
+    },
+    {
+      "name": "youtube-warp-unblock",
+      "version": "1.0.0",
+      "path": "skills/youtube-warp-unblock",
+      "summary": "诊断并解决 yt-dlp 被 YouTube 风控：区分机房出口 IP 被拉黑与缺 cookie，用 Cloudflare WARP SOCKS5 真换出口，用 Cookie-Editor 导出转 Netscape（绝不删浏览器 cookie、绝不用 cookies-from-browser），含「是否一定需要 COOKIE」的判断方法。",
+      "triggers": [
+        "Sign in to confirm you are not a bot",
+        "youtube 下载不了 / 是不是不能下音乐了",
+        "云主机 IP 被拉黑",
+        "yt-dlp 到底要不要 cookie",
+        "Chrome 还登录着但解析失败",
+        "保留 COOKIE 不要删"
+      ],
+      "requires": [
+        "yt-dlp",
+        "yt-dlp-ejs",
+        "Node.js>=18",
+        "Cloudflare WARP",
+        "python3"
+      ],
+      "entry": "scripts/warp-doctor.sh",
+      "tags": [
+        "youtube",
+        "yt-dlp",
+        "warp",
+        "cookies",
+        "proxy",
+        "troubleshoot"
+      ]
+    },
+    {
+      "name": "service-autostart",
+      "version": "1.0.0",
+      "path": "skills/service-autostart",
+      "summary": "把终端启动的常驻程序注册成开机自启系统服务：Windows nssm（LocalSystem / Automatic / 崩溃 5 秒重启 / 日志轮转 / PATH 补全）与 Linux systemd（专用用户 / Restart=always / journald / 沙箱），含改配置后必须重启服务、日志含密钥等注意事项。",
+      "triggers": [
+        "做成开机启动服务",
+        "我关了 WorkBuddy 不就掉线了",
+        "让它在后台一直跑",
+        "重启后自动恢复",
+        "SYSTEM 下找不到 ffmpeg",
+        "服务改了 .env 不生效"
+      ],
+      "requires": [
+        "Windows: nssm + 管理员 Shell",
+        "Linux: systemd + bash",
+        "curl"
+      ],
+      "entry": "scripts/install-service.ps1",
+      "tags": [
+        "service",
+        "systemd",
+        "nssm",
+        "autostart",
+        "windows",
+        "linux"
+      ]
+    },
+    {
+      "name": "container-registry-publish",
+      "version": "1.0.0",
+      "path": "skills/container-registry-publish",
+      "summary": "多架构镜像以同一 digest 发布到 GHCR / Docker Hub / 阿里云 ACR：Dockerfile 运行时依赖自检、.dockerignore 白名单、buildx 双架构、secrets 分别登录、ACR 新版域名与命名空间、provenance attestation 被拒的处置、三处 digest 对齐。",
+      "triggers": [
+        "做成 docker 镜像传 github dockerhub",
+        "镜像推到中国阿里云",
+        "ACR 登录 unauthorized",
+        "unknown manifest class vnd.oci.empty",
+        "多架构 manifest",
+        "镜像同时推多个仓库"
+      ],
+      "requires": [
+        "docker",
+        "docker buildx",
+        "GitHub Actions",
+        "gh CLI"
+      ],
+      "entry": "scripts/templates/build-push.yml",
+      "tags": [
+        "docker",
+        "ghcr",
+        "dockerhub",
+        "acr",
+        "multiarch",
+        "ci-cd"
+      ]
+    },
+    {
+      "name": "fnos-fpk-release",
+      "version": "1.0.0",
+      "path": "skills/fnos-fpk-release",
+      "summary": "飞牛 fnOS 扩展打包成 FPK 并发布 GitHub Release、在 NAS 安装：通用包与 ARM64/AMD64 预置大容量包、wheelhouse 随包、manifest checksum、端口冲突改端口重打包、SHA256 清单、install-fpk 与安装后 healthz/sources/search 验证。",
+      "triggers": [
+        "FPK 打包了吗 记得推到 Release",
+        "在 ARM64 上安装这个扩展",
+        "AMD 也打包发布一下",
+        "打包大容量的 FPK",
+        "端口被占用装不上",
+        "飞牛安装扩展"
+      ],
+      "requires": [
+        "bash",
+        "tar",
+        "gh CLI",
+        "fnOS/飞牛"
+      ],
+      "entry": "scripts/check-fpk.sh",
+      "tags": [
+        "fnos",
+        "fpk",
+        "release",
+        "arm64",
+        "amd64",
+        "package"
+      ]
     }
   ]
 }

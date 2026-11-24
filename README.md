@@ -1,15 +1,16 @@
 # skills-hub
 
-把真实跑通过的工作流固化成 AI 能直接执行的技能。**11 个技能，装上就能用，不用先读代码。**
+把真实跑通过的工作流固化成 AI 能直接执行的技能。**16 个技能，装上就能用，不用先读代码。**
 
 新人只要走完下面四步，五分钟内就能让技能跑起来：**装 → 认 → 挑 → 开**。
 
 ```
-本仓库 11 个技能
+本仓库 16 个技能
 ├── 账号与资源    sspanel-purchase · lovebits-netdisk
 ├── 小智音乐服务  meowmusic-deploy · meowmusic-ops · meowmusic-firmware · meowmusic-playback-triage
-├── 基础设施      windows-remote-ops · fnos-nas-docker
-└── 流水线与接口  gha-selfhosted-fleet · gha-docker-deploy · web-api-error-contract
+├── 基础设施      windows-remote-ops · fnos-nas-docker · service-autostart
+├── 流水线与接口  gha-selfhosted-fleet · gha-docker-deploy · web-api-error-contract
+└── 工程与发布    github-opensource-launch · youtube-warp-unblock · container-registry-publish · fnos-fpk-release
 ```
 
 ---
@@ -27,7 +28,7 @@ skills/<技能名>/
 
 装到技能目录后，AI 会根据你说的话自动判断该不该加载它——**你不需要记命令，说出你的意图就行**。但每个技能也都能脱离 AI 单独用，`scripts/` 里的脚本都是普通 shell / Python / PowerShell。
 
-十一个技能的 `SKILL.md` 都遵守同一条底线：**开头写「何时使用 / 不适用」，正文列「铁律」，每条铁律后面跟着一次真实踩过的坑。** 所以照着做，等于跳过了我们踩过的所有弯路。
+十六个技能的 `SKILL.md` 都遵守同一条底线：**开头写「何时使用 / 不适用」，正文列「铁律」，每条铁律后面跟着一次真实踩过的坑。** 所以照着做，等于跳过了我们踩过的所有弯路。
 
 ---
 
@@ -103,7 +104,7 @@ head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/descr
 
 ---
 
-## 三、十一个技能全景
+## 三、十六个技能全景
 
 | 技能 | 版本 | 一句话 | 依赖 | 入口 |
 |---|---|---|---|---|
@@ -118,6 +119,11 @@ head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/descr
 | [gha-selfhosted-fleet](skills/gha-selfhosted-fleet/SKILL.md) | 1.0.0 | 多台主机接进 Actions：runner 常驻 + 矩阵一次推多机 | `gh` `docker` | `install-runner.sh` |
 | [gha-docker-deploy](skills/gha-docker-deploy/SKILL.md) | 1.0.0 | 单个项目的构建 → 部署流水线：多架构推多仓库、四级文件兜底 | `GitHub Actions` `docker` | `templates/deploy-selfhosted.yml` |
 | [web-api-error-contract](skills/web-api-error-contract/SKILL.md) | 1.0.0 | 修「只报网络错误 / Unexpected token」这类错误契约问题 | 任意前后端 | `audit.sh` |
+| [github-opensource-launch](skills/github-opensource-launch/SKILL.md) | 1.0.0 | 本地项目脱敏开源推 GitHub：敏感扫描、忽略加固、公开仓库、token 不落盘 | `bash` `git` `curl` | `audit-secrets.sh` |
+| [youtube-warp-unblock](skills/youtube-warp-unblock/SKILL.md) | 1.0.0 | yt-dlp 被风控的诊断：WARP 换出口、cookie 是否必须、绝不删浏览器 cookie | `yt-dlp` `WARP` `Node.js` | `warp-doctor.sh` |
+| [service-autostart](skills/service-autostart/SKILL.md) | 1.0.0 | 常驻程序开机自启：nssm / systemd、崩溃重启、PATH 补全、日志轮转 | `nssm` 或 `systemd` | `install-service.ps1` |
+| [container-registry-publish](skills/container-registry-publish/SKILL.md) | 1.0.0 | 双架构镜像推 GHCR / Docker Hub / 阿里云 ACR，digest 对齐 | `docker` `buildx` `Actions` | `templates/build-push.yml` |
+| [fnos-fpk-release](skills/fnos-fpk-release/SKILL.md) | 1.0.0 | 飞牛 FPK 打包发布：三架构、checksum、端口冲突重打包、安装验证 | `bash` `tar` `gh` | `check-fpk.sh` |
 
 机器可读索引在 [skills.json](skills.json)（含全部触发词），脚本要按名称检索技能时读它。
 
@@ -140,10 +146,17 @@ head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/descr
 | 前端只弹「网络错误」，控制台 `Unexpected token` | `web-api-error-contract` | —（不是网络问题，别去查 DNS） |
 | 机场面板充值 / 买套餐 / 拿订阅 | `sspanel-purchase` | — |
 | 资源站找片并转存到自己网盘 | `lovebits-netdisk` | — |
+| 把跑通的项目开源推 GitHub / 仓库 404 / 清掉文档里的真实域名 | `github-opensource-launch` | —（不是配 CI，是发布前脱敏） |
+| yt-dlp 报 bot 校验 / 云主机 IP 被拉黑 / 要不要 cookie | `youtube-warp-unblock` | ~~windows-remote-ops~~（那是远程通道） |
+| 关掉终端就掉线 / 要开机自启 / SYSTEM 找不到 ffmpeg | `service-autostart` | ~~gha-docker-deploy~~（那管流水线） |
+| 镜像同时推 GHCR / Docker Hub / 阿里云 ACR、ACR 登录或 provenance 报错 | `container-registry-publish` | ~~gha-docker-deploy~~（那管 workflow 编排与部署） |
+| 打 ARM64/AMD64 的 FPK、推 Release、装到飞牛 | `fnos-fpk-release` | ~~fnos-nas-docker~~（那管 Docker 本身起不来） |
 
 两个 GitHub Actions 技能最容易选错，记一句：**`gha-selfhosted-fleet` 管「机器进得来」，`gha-docker-deploy` 管「流水线跑得通」**。两台以上机器 + 一次推多台，是前者；单项目构建推镜像再部署一台，是后者。
 
 **小智音乐这四个是同一套系统的四个阶段**：部署 → 运维 → 固件 → 排障。按你当前所处的阶段选一个，别拿排障技能去改部署。判断不了就先跑排障技能的第 0 步（三个问题，30 秒缩小范围）。
+
+**发布类三个别混**：`github-opensource-launch` 管「代码仓库怎么干净地公开」，`container-registry-publish` 管「镜像怎么进各个 registry」，`gha-docker-deploy` 管「workflow 怎么编排、部署机怎么兜底」。三件事常常连着做，但各自解决的是不同环节。`fnos-fpk-release` 与 `fnos-nas-docker` 的分工同理：前者打包安装扩展，后者修 Docker 本身。
 
 ---
 
@@ -335,6 +348,73 @@ sh $SKILLS/web-api-error-contract/scripts/audit.sh .
 
 审计清单见 [references/checklist.md](skills/web-api-error-contract/references/checklist.md)。
 
+### 12. github-opensource-launch — 把项目干净地公开
+
+```bash
+sh $SKILLS/github-opensource-launch/scripts/audit-secrets.sh .   # 先扫描，再 git init
+GH_TOKEN=<PAT> sh $SKILLS/github-opensource-launch/scripts/publish-repo.sh <owner> <repo> .
+```
+
+**必须知道的坑**：`gh repo create -f private=false` 会把 `false` 当**字符串**传，仓库变私有、外部访问 404，要用 `-F private=false` 或 REST API 的 JSON 布尔。`data/cookies.before-reimport.bak` 这类备份最容易漏出 `.gitignore`，用「目录默认全忽略 + 白名单放行」。LICENSE 末尾加合规声明会让 GitHub 识别成 `NOASSERTION`，补充内容拆到 `NOTICE.md`。token 只走 `http.extraHeader`，不写 `.git/config`。
+
+细节见 [references/pitfalls.md](skills/github-opensource-launch/references/pitfalls.md)。
+
+### 13. youtube-warp-unblock — yt-dlp 被风控先诊断
+
+```bash
+sh $SKILLS/youtube-warp-unblock/scripts/warp-doctor.sh 40000
+sudo sh $SKILLS/youtube-warp-unblock/scripts/setup-warp-linux.sh
+python3 $SKILLS/youtube-warp-unblock/scripts/cookie-editor-to-netscape.py \
+  --input exported.json --out data/cookies.txt --verify
+```
+
+**必须知道的坑**：环境里注入的 `HTTP_PROXY` 出口往往仍是同一个云厂商 IP，**走了代理等于没换**，要用 WARP 官方客户端的 SOCKS5。**绝不删浏览器 cookie、绝不用 `--cookies-from-browser`**（Chrome v20 App-Bound Encryption 会让账号被退出），只用 Cookie-Editor 从运行中的浏览器导出。先拿公开视频做无 cookie 解析，多数场景**根本不需要 cookie**。
+
+细节见 [references/pitfalls.md](skills/youtube-warp-unblock/references/pitfalls.md)。
+
+### 14. service-autostart — 关掉终端不掉线
+
+```bash
+# Linux
+sudo sh $SKILLS/service-autostart/scripts/install-service.sh myapi \
+  /opt/myapi /opt/myapi/.venv/bin/python run.py
+```
+
+```powershell
+# Windows（管理员）
+powershell -ExecutionPolicy Bypass -File $SKILLS\service-autostart\scripts\install-service.ps1 `
+  -ServiceName MyApi -AppDir "C:\apps\myapi" -PythonExe "C:\apps\myapi\.venv\Scripts\python.exe" `
+  -Script run.py -ExtraPath "C:\ffmpeg\bin" -NssmPath "C:\tools\nssm.exe"
+```
+
+**必须知道的坑**：服务以 LocalSystem / 专用用户运行，**PATH 里没有用户级 ffmpeg / node / python**，必须写绝对路径并补 `AppEnvironmentExtra`。改了 `.env` 或代码一定要 `Restart-Service`（配置在启动时缓存）。systemd 的 `ProtectSystem` 下缓存目录要用 `ReadWritePaths=` 放行。日志含完整 URL 与 `api_key`，务必 gitignore、勿外传。
+
+细节见 [references/pitfalls.md](skills/service-autostart/references/pitfalls.md)。
+
+### 15. container-registry-publish — 一份镜像进三个仓库
+
+```bash
+sh $SKILLS/container-registry-publish/scripts/check-dockerfile.sh .   # 发布前自检
+# 把 scripts/templates/build-push.yml 抄进 .github/workflows/，改 3 个占位符
+sh $SKILLS/container-registry-publish/scripts/verify-digests.sh 1.2.0 \
+  ghcr.io/owner/app docker.io/user/app crpi-EXAMPLE.cn-guangzhou.personal.cr.aliyuncs.com/ns/app
+```
+
+**必须知道的坑**：Dockerfile 只装 ffmpeg 不够，yt-dlp 的 JS challenge 需要 **Node.js**、`socks5://` 需要 `PySocks`。阿里云 ACR 2024-09 后新建个人版域名是 `crpi-*.personal.cr.aliyuncs.com`，用老域名登录永远 `unauthorized`；命名空间必须是控制台真实存在的；ACR 个人版**拒收 provenance attestation**，必须 `provenance: false` + `sbom: false`。凭据只进 Actions secrets。
+
+细节见 [references/pitfalls.md](skills/container-registry-publish/references/pitfalls.md)。
+
+### 16. fnos-fpk-release — 打包、发布、装上
+
+```bash
+sh $SKILLS/fnos-fpk-release/scripts/check-fpk.sh dist/xxx.fpk 8777
+gh release create <tag> dist/*.fpk dist/*.sha256 --notes-file docs/RELEASE.md
+```
+
+**必须知道的坑**：预置依赖的 `.whl` 必须真在包里（不是压缩包），否则离线装不上。`set -o pipefail` 配 `tar | grep` 会因 SIGPIPE 报 141，先把 listing 存下来再查。改了包内容要**同时**重算 manifest checksum 与 `.sha256`。端口被占用要改端口**重打包**，不能只改运行配置。装完必须验 `/healthz`、`/sources`、真实搜索一次。
+
+细节见 [references/pitfalls.md](skills/fnos-fpk-release/references/pitfalls.md)。
+
 ---
 
 ## 六、依赖与凭据速查
@@ -351,8 +431,15 @@ sh $SKILLS/web-api-error-contract/scripts/audit.sh .
 | `gh` CLI | gha-selfhosted-fleet、gha-docker-deploy | `export GH_TOKEN=...` |
 | 百度网盘连接器 | lovebits-netdisk | 在客户端里连一次，授权后即可 |
 | 一个前后端项目 | web-api-error-contract | 无需额外依赖，纯审计脚本 |
+| `git` + `curl` + GitHub PAT | github-opensource-launch | `export GH_TOKEN=...`，推完 revoke |
+| `yt-dlp` + `yt-dlp-ejs` + Node.js + WARP | youtube-warp-unblock | WARP 走 `proxy` 模式，不动全局路由 |
+| nssm（Win）/ systemd（Linux） | service-autostart | 管理员 / root 权限 |
+| `docker` + buildx + `gh` CLI | container-registry-publish | 三个 registry 的 secrets |
+| `tar` + `gh` CLI + 飞牛 NAS | fnos-fpk-release | `appcenter-cli install-fpk ... -v 1` |
 
 **凭据规则（全仓库统一）**：密码只走命令行参数或环境变量（`MEOW_SSH_PASS` / `GH_TOKEN` / `SSPANEL_*`），文件权限 600，**绝不写进 SKILL.md、日志或 git**。`config.json`、`.env` 都已在 `.gitignore` 里。
+
+**新增五个技能同样遵守**：GitHub PAT / Docker Hub PAT / ACR 固定密码 / SSH 密码一律走环境变量或 Actions secrets，模板里**全部是占位符**（`EXAMPLE`、`NAMESPACE`、`<owner>`）。发布类脚本还提供 `audit-secrets.sh` 与 `check-dockerfile.sh` 做提交前自检。
 
 ---
 
@@ -407,7 +494,12 @@ skills-hub/
 │   ├── fnos-nas-docker/        # 飞牛 fnOS 的 Docker 修复与加速
 │   ├── gha-selfhosted-fleet/   # Actions runner 集群 + 矩阵部署
 │   ├── gha-docker-deploy/      # 单项目构建 + 部署流水线与模板
-│   └── web-api-error-contract/ # 前后端错误契约统一与审计
+│   ├── web-api-error-contract/ # 前后端错误契约统一与审计
+│   ├── github-opensource-launch/   # 本地项目脱敏开源推 GitHub
+│   ├── youtube-warp-unblock/      # yt-dlp 风控诊断与 WARP 换出口
+│   ├── service-autostart/         # 开机自启服务（nssm / systemd）
+│   ├── container-registry-publish/ # 多架构镜像推三 registry
+│   └── fnos-fpk-release/          # 飞牛 FPK 打包与 Release
 ├── scripts/
 │   └── install.sh              # 安装 / 软链 / 列表 / 覆盖
 └── README.md
