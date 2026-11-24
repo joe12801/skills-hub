@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-24",
+  "skills": [
+    {
+      "name": "sspanel-purchase",
+      "version": "1.0.0",
+      "path": "skills/sspanel-purchase",
+      "summary": "SSPanel-UIM 面板登录、充值（微信/支付宝扫码）、等到账、扣余额购买套餐的完整付费链路，纯 HTTP 实现。",
+      "triggers": [
+        "panel.xxxx.xyz 面板",
+        "充值 20 块",
+        "生成收款码给我扫",
+        "买个 20 元套餐",
+        "续费机场/加速器",
+        "查余额和套餐"
+      ],
+      "requires": ["python3", "requests"],
+      "entry": "scripts/panel.py",
+      "tags": ["payment", "sspanel", "vmqpay", "airport", "automation"]
+    }
+  ]
+}
