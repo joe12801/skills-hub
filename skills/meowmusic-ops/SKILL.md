@@ -14,10 +14,11 @@ agent_created: true
 
 不适用：新机器从零部署（用 `meowmusic-deploy`）；播放异常定位（用 `meowmusic-playback-triage`）；改固件（用 `meowmusic-firmware`）。
 
-## 三条铁律
+## 四条铁律
 1. **先定位再动手。** 部署目录没有统一约定，猜错就会在空目录里 `up -d` 起一个全新实例、连到空数据卷。必须先确认 compose 文件路径、数据路径、当前镜像。
 2. **改配置先备份。** `.env` 改动前 `cp .env .env.bak-<原因>`。
 3. **不碰 `data/`。** 删除或覆盖 `data/files`、`data/devices.json` 会丢歌单、用户、设备绑定。迁移用覆盖写入，不删源。
+4. **多实例并存时先认机器。** 同一局域网里可能有两三台装过 MeowMusic 的机器。动手前用 `docker logs --since 6h meow-music 2>&1 | grep -c 'Stream Live'` 看哪台真有人播——对着空实例调优是最常见的白忙一场。设备实际连的是哪台，见 `meowmusic-playback-triage` 第 1.5 节的三项交叉验证。
 
 ## 1 连接
 

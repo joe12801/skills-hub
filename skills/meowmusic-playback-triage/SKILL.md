@@ -1,6 +1,6 @@
 ---
 name: meowmusic-playback-triage
-description: 定位 ESP32 音箱的播放故障——无声、一卡一卡、播一会就停、首曲播错、歌单只播前几首、换服务器后不工作。按固定证据链排查：设备绑定、有没有音频请求、缓存命中、响应是 200 还是 206、转码进程 CPU、主机资源、WiFi 链路，每类日志特征对应一个根因，并附 8 个真实案例。用户说「播不出来」「没声音」「播放卡」时先跑它，再决定是否改代码。
+description: 定位 ESP32 音箱的播放故障——无声、一卡一卡、每首都先等十几秒才出声、播一会就停、首曲播错、歌单只播前几首、换服务器后不工作、以及多台实例并存时分不清设备连的是哪台。按固定证据链排查：设备连的哪台实例、设备绑定、有没有音频请求、缓存命中、冷热首字节对比、响应是 200 还是 206、转码进程 CPU、主机资源、WiFi 链路，每类日志特征对应一个根因，并附 9 个真实案例。用户说「播不出来」「没声音」「播放卡」「每首歌都要等半天」时先跑它，再决定是否改代码。
 agent_created: true
 ---
 
@@ -19,7 +19,29 @@ agent_created: true
 |---|---|
 | 单曲能播吗？歌单呢？ | 单曲正常 + 歌单异常 → 看第 8 步条数 / 分批拉取；两者都异常 → 公共链路 |
 | 是"从来没有声音"还是"有声音但断断续续"？ | 前者偏请求/取链，后者偏 CPU/网络/响应形态 |
+| 是"每首歌都要先干等十几秒"，还是"播到一半断续"？ | 前者是冷启动转码（第 4.5 步），后者是发送侧/链路（第 5、7 步）。**这两种"卡"根因完全不同，先分清再往下走** |
 | 服务端或固件最近改过什么？ | 有任何改动都先对齐时间线（容器启动时间 vs 故障起始时间） |
+
+## 1.5 设备连的到底是哪台实例（多实例必做）
+
+家里同时有两三台装过 MeowMusic 的机器时，**"卡"很可能是设备连着旧的那台**，而你在新的那台上查日志，当然什么都对不上。
+
+```bash
+# 目标机上：看当前有没有设备在连
+ss -tn 2>/dev/null | grep ':2233' | head -10
+# 各实例近 6 小时是否真的有人在播（空 = 没人连这台）
+docker logs --since 6h meow-music 2>&1 | grep -c 'Stream Live'
+```
+
+三项交叉验证，能 100% 确定设备连的是谁：
+
+| 手段 | 命令 | 判读 |
+|---|---|---|
+| 设备搜歌的 URL 里带哪台 IP | `docker logs meow-music \| grep -o 'http://[0-9.]*:[0-9]*/stream_live' \| sort -u` | 出现哪台 IP，就是设备在访问哪台（服务端用 `r.Host` 拼 URL） |
+| 公网出口比对 | 在设备同网段的 PC 上 `curl ifconfig.me`，再去各实例日志 grep 该 IP | 只对公网访问有效，局域网直连不会出现在日志 |
+| 局域网设备溯源 | `arp -a` + MAC OUI（`2C:F4:32` = Espressif）+ 端口探测 | 设备只外连、不监听，所有常见端口都关是正常的，别当故障 |
+
+判定后，**后面的所有取证都在设备真正连的那台上做**。
 
 ## 1 设备绑定与鉴权
 
@@ -70,6 +92,40 @@ curl -s -o /dev/null -D - --max-time 20 -H 'Range: bytes=0-' \
 - 分流规则在 `music_cache.go` 的 `wantsMidStreamRange()`：只有 **start > 0** 的 Range（浏览器拖进度条）才走 206；`bytes=0-`、`bytes=-N`、无 Range 一律 200 整包。若这里被改回 `http.ServeContent` 直通，故障立刻复现。
 - **不要用 UA 判断设备**。同一设备 200ms 内两次请求可能带不同 UA，按 UA 分流会时好时坏。
 
+## 4.5 冷热首字节对比（判断"每首都要等"的唯一硬指标）
+
+用户说"卡卡的"，要先分清是**首播等待**还是**播放中断续**。用同一个 URL 连测两次即可，第二次必然命中缓存：
+
+```bash
+SONG=$(printf '%s' '谁明浪子心' | od -An -tx1 | tr -d ' \n' | sed 's/../%&/g')
+SINGER=$(printf '%s' '王杰' | od -An -tx1 | tr -d ' \n' | sed 's/../%&/g')
+U="http://127.0.0.1:2233/stream_live?song=$SONG&singer=$SINGER"
+
+curl -sS -o /dev/null --max-time 120 -w 'cold ttfb=%{time_starttransfer}s total=%{time_total}s size=%{size_download}\n' "$U"
+curl -sS -o /dev/null --max-time 120 -w 'hot  ttfb=%{time_starttransfer}s total=%{time_total}s size=%{size_download}\n' "$U"
+```
+
+`scripts/ttfb-compare.sh` 封装了这段，并把容器日志里的转码耗时一起打出来。
+
+| 冷 | 热 | 结论 |
+|---|---|---|
+| **≈20s** | **≈0.1s** | 典型：**整首转码完成后才返回**。每首新歌都要等这么久，缓存过的秒开 —— 用户感受就是"每首歌开头卡半天" |
+| 冷热都 >10s | 同左 | 上游取链/下载慢（音源 API 全挂、跨境访问国内源），看第 3 步与日志里的 `All 3 APIs failed` |
+| 冷 1~3s | 0.1s | 正常 |
+
+对应的日志指纹：
+
+```
+[Stream Live] Cache miss, fetching from API...
+[Stream Live] Transcoding from: http://bd-bj.kuwo.cn/...mp3
+[Cache] transcoded "music.mp3" -> 1122069 bytes in 21.4s      ← 这就是用户等待的时间
+[Stream Live] Serving from cache: files/cache/music/王杰-谁明浪子心/music.mp3
+```
+
+**为什么会有这个策略**：早期 `/stream_live` 用 chunked 推流，ESP32 解析 chunk 边界失败导致断流；改成"整首转完、落盘、再用 Content-Length 整包发"后断流消失，代价就是这 20 秒。**所以不要简单回滚**——回滚会把断流带回来。要提速就在"先转前 N 秒即发、后台续转"上做折中，改完必须用同一组冷/热命令复测。
+
+> 注意：实测一首歌的转码耗时 ≈ 原文件大小 ÷ 上游下载速度。7.26MB 的源在 340KB/s 的链路上就是 21 秒。**换更快的源往往比改并发数更有效。**
+
 ## 5 转码与 CPU 抢占
 
 ```bash
@@ -119,4 +175,5 @@ GDStudio 等源在同名缺失时会"同歌手择优"，把《長城》给成《
 ## 参考
 - `references/known-issues.md` — 已发生过的故障库（症状 → 根因 → 修复提交）
 - `scripts/triage.sh` — 在目标机一次采集第 2~7 步的证据
+- `scripts/ttfb-compare.sh` — 冷/热首字节对比，专治"每首都要等"
 - `scripts/rsh.py` — 远程执行
