@@ -245,6 +245,61 @@
         "mirror",
         "troubleshoot"
       ]
+    },
+    {
+      "name": "gha-docker-deploy",
+      "version": "1.0.0",
+      "path": "skills/gha-docker-deploy",
+      "summary": "单项目的 GitHub Actions 构建+部署流水线：多架构构建推多 registry、构建与部署拆两个 workflow、部署机连不上 github.com 时的四级文件兜底、部署后健康检查。",
+      "triggers": [
+        "给项目配自动构建 / CI 出镜像",
+        "push 完自动部署到我的服务器或 NAS",
+        "CI 卡在 pending，jobs 是空的",
+        "部署 workflow 的 checkout 连不上 github",
+        "镜像同时推 Docker Hub 和阿里云 ACR",
+        "改 CI 会白跑一次镜像构建"
+      ],
+      "requires": [
+        "GitHub Actions",
+        "docker",
+        "docker compose",
+        "curl"
+      ],
+      "entry": "scripts/templates/deploy-selfhosted.yml",
+      "tags": [
+        "ci",
+        "cd",
+        "github-actions",
+        "docker",
+        "deploy",
+        "self-hosted"
+      ]
+    },
+    {
+      "name": "web-api-error-contract",
+      "version": "1.0.0",
+      "path": "skills/web-api-error-contract",
+      "summary": "修「前端只报网络错误 / Unexpected token ... is not valid JSON」这类前后端错误契约不一致的问题，并统一 API 错误格式（服务端 JSON、客户端先 text 再 parse、中间件不遗漏、文案面向用户）。",
+      "triggers": [
+        "Unexpected token ... is not valid JSON",
+        "点了没反应，只说网络错误",
+        "注册/登录失败但看不到原因",
+        "统一接口错误返回格式",
+        "错误提示改成中文",
+        "http.Error 返回纯文本"
+      ],
+      "requires": [
+        "任意后端",
+        "任意前端"
+      ],
+      "entry": "scripts/audit.sh",
+      "tags": [
+        "api",
+        "error-handling",
+        "frontend",
+        "backend",
+        "debug"
+      ]
     }
   ]
 }

@@ -8,6 +8,8 @@
 
 | 技能 | 版本 | 能力 | 依赖 |
 |---|---|---|---|
+| [gha-docker-deploy](skills/gha-docker-deploy/SKILL.md) | 1.0.0 | GitHub Actions 构建 + 自托管部署管线：构建与部署拆两个 workflow（避免并发组互卡）、多架构推多 registry、镜像多源回退（ACR/Hub/GHCR）、部署机连不上 github.com 时的四级文件兜底、健康检查 | `GitHub Actions`、`docker`、`curl` |
+| [web-api-error-contract](skills/web-api-error-contract/SKILL.md) | 1.0.0 | 修前后端错误契约不一致（`Unexpected token ... is not valid JSON`、只报「网络错误」）：服务端统一 JSON 错误、客户端先 text 再 parse、中间件不遗漏、错误文案面向用户 | 任意前后端 |
 | [sspanel-purchase](skills/sspanel-purchase/SKILL.md) | 1.1.0 | SSPanel-UIM 面板登录、查余额套餐、充值下单出二维码（微信/支付宝）、轮询到账、扣余额买套餐，并返回各协议订阅地址（含 Trojan） | `python3`、`requests` |
 | [lovebits-netdisk](skills/lovebits-netdisk/SKILL.md) | 1.0.0 | lovebits.uk 资源站登录、按片名搜索百度网盘链接，转存到本人网盘、清洗推广文件名、生成手机可识别的分享短链 | `python3`、`requests`、百度网盘连接器 |
 | [meowmusic-deploy](skills/meowmusic-deploy/SKILL.md) | 1.0.0 | 把 MeowMusic 音乐服务部署到任意 Docker 主机：目录约定、`devices.json` 预建、compose/单容器、镜像四源回退（含离线 `save/load`）、部署后四项校验 | `docker`、`docker compose`、`curl` |
@@ -92,6 +94,38 @@ python3 lb.py search 英雄 --json       # 机器可读，便于逐条比对
 
 接口清单、错误码与踩坑记录见 [skills/lovebits-netdisk/references/api.md](skills/lovebits-netdisk/references/api.md)。
 
+## gha-docker-deploy 速览
+
+```bash
+# 校验仓库里的 workflow：YAML 能否解析 + 触发条件 + 关键防护项
+sh ~/.workbuddy/skills/gha-docker-deploy/scripts/check-workflows.sh .github/workflows
+
+# 两个现成模板，复制到 .github/workflows/ 改几处 env 即可
+#   scripts/templates/build-push.yml         多架构 + 三 registry
+#   scripts/templates/deploy-selfhosted.yml  四级兜底 + 多源回退 + 健康检查
+```
+
+设计要点，每条都对应一次真实故障：
+
+- **构建与部署必须两个 workflow、两个并发组**。部署 job 卡在离线 runner 上会永远 `queued`，把整个 workflow 的并发组占死，之后每次 push 的 run 都是 `pending` 且 jobs 为空；`cancel-in-progress` 取消不掉 queued 的 job，只能 `force-cancel`。
+- **部署机连不上 github.com ≠ runner 离线**。runner 能收到 job 说明 `api.github.com` 通，而 git 走的是 `github.com:443`。所以依赖文件要做四级兜底：checkout → Contents API → 本地缓存 → 部署目录存量。
+- **checkout 要掐超时**。单次连接超时就是 134 秒、还会重试 3 次，不设 `timeout-minutes: 2` 就干等 7 分钟。
+- **只 pull 主服务镜像**。`docker compose pull` 不带服务名会把第三方 sidecar 一起拉，任何一个拉不动就拖死整条部署。
+
+## web-api-error-contract 速览
+
+```bash
+# 扫全仓：服务端纯文本错误 + 前端裸 res.json()
+sh ~/.workbuddy/skills/web-api-error-contract/scripts/audit.sh .
+```
+
+设计要点：
+
+- **服务端错误一律 JSON**。`http.Error` / `res.send("text")` 返回的是 text/plain，前端 `res.json()` 必炸，真实原因（邮箱已注册）被一句「网络错误」盖住。
+- **客户端先 text 再 try parse**。这层兜住的不只是自己的服务端，还有网关 502 的 HTML 错误页。
+- **中间件最容易漏**：限流 429、鉴权 401、panic 500 都是独立函数，改 handler 时想不起来。
+- **文案三段式**：发生了什么 + 为什么 + 下一步做什么。`email already exists` → 「该邮箱已注册过，请直接登录」，后面再挂一个「去登录 →」。
+
 ## meowmusic 系列速览
 
 四个技能是同一套「自建音乐服务 + 小智音箱」按任务阶段切开的：**部署 → 运维 → 固件 → 排障**。
@@ -167,6 +201,15 @@ sh ~/.workbuddy/skills/gha-selfhosted-fleet/scripts/fleet-status.sh owner/repo
 skills-hub/
 ├── skills.json                 # 机器可读索引（名称/版本/触发词/依赖）
 ├── skills/
+│   ├── gha-docker-deploy/      # CI 构建 + 自托管部署
+│   │   ├── SKILL.md
+│   │   ├── scripts/check-workflows.sh
+│   │   ├── scripts/templates/{build-push,deploy-selfhosted}.yml
+│   │   └── references/pitfalls.md
+│   ├── web-api-error-contract/ # 前后端错误契约
+│   │   ├── SKILL.md
+│   │   ├── scripts/audit.sh
+│   │   └── references/checklist.md
 │   ├── sspanel-purchase/
 │   │   ├── SKILL.md
 │   │   ├── scripts/panel.py

@@ -1,0 +1,172 @@
+# 部署到自托管 runner（NAS / 家里的机器 / 内网主机）。
+# 复制到 .github/workflows/deploy.yml。
+#
+# 复制后要改的只有 env 里的几项：DEPLOY_DIR / COMPOSE_REL / APP_SERVICE / 镜像名 / HEALTH_URL，
+# 以及 runs-on 里的 runner label。
+#
+# 为什么单独一个 workflow：部署要一台可能关机的机器，构建不用。
+# 放同一个 workflow 里，部署 job 排队占住并发组，之后每次 push 的 run 都会永远是
+# pending 且 jobs 为空（cancel-in-progress 取消不掉 queued 的 job）。
+name: Deploy
+
+on:
+  # 只手动触发：NAS 关机时没人替你排队，也不会拖累构建
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: '要部署的镜像 tag（latest / sha-xxxxxxx）'
+        type: string
+        default: latest
+        required: true
+
+# 独立并发组；连续触发时排队而不是互相取消，避免「容器重建到一半被掐掉」
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  DEPLOY_DIR: /vol1/yourapp                 # .env 与 data/ 所在的部署目录
+  COMPOSE_REL: deploy/docker-compose.yml    # compose 在仓库里的相对路径
+  APP_SERVICE: yourapp                      # compose 里的主服务名
+  IMAGE_DOCKERHUB: yourname/yourapp
+  IMAGE_GHCR: ghcr.io/${{ github.repository_owner }}/yourapp
+  HEALTH_URL: http://127.0.0.1:8080/
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: [self-hosted, nas]     # 改成你自己的 runner label
+    timeout-minutes: 30
+    permissions:
+      contents: read                # API 兜底拉文件需要
+    env:
+      # runner 用户常常没有 home 目录，docker login 会去 mkdir /home/xxx 然后失败
+      DOCKER_CONFIG: ${{ github.workspace }}/.docker
+      TAG: ${{ inputs.image_tag }}
+    steps:
+      # 这台机器到 github.com:443 可能时通时不通（实测会报
+      # "Failed to connect to github.com port 443 after 134135 ms"），
+      # 所以 checkout 失败不该让整条部署报废。
+      - name: Checkout
+        id: checkout
+        uses: actions/checkout@v4
+        continue-on-error: true
+        # 正常十几秒；抽风时单次连接超时就是 134 秒、还会重试 3 次。
+        # 掐在 2 分钟，失败就赶紧走后面的 API / 缓存兜底。
+        timeout-minutes: 2
+
+      # 优先级：本次 checkout > GitHub Contents API > 本地缓存 > 部署目录存量。
+      # 关键在于 api.github.com 和 github.com:443 是两个主机 —— runner 能收到 job
+      # 就说明前者通，而 git 走的后者经常被墙/被代理漏掉。
+      - name: 准备 compose 文件
+        env:
+          GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_SLUG: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -e
+          CACHE="$DEPLOY_DIR/.repo-cache"
+          WS_COMPOSE="$GITHUB_WORKSPACE/$COMPOSE_REL"
+          CHOSEN=""
+
+          fetch_api() { # $1=仓库内路径  $2=本地目标
+            mkdir -p "$(dirname "$2")"
+            curl -fsS -m 40 \
+              -H "Authorization: Bearer $GH_API_TOKEN" \
+              -H "Accept: application/vnd.github.raw" \
+              "https://api.github.com/repos/$REPO_SLUG/contents/$1?ref=$COMMIT_SHA" \
+              -o "$2"
+          }
+
+          if [ -f "$WS_COMPOSE" ]; then
+            mkdir -p "$(dirname "$CACHE/docker-compose.yml")"
+            cp "$WS_COMPOSE" "$CACHE/docker-compose.yml"
+            echo "✅ 使用本次 checkout 的 compose（已刷新本地缓存）"
+            CHOSEN="$WS_COMPOSE"
+          elif fetch_api "$COMPOSE_REL" "$CACHE/docker-compose.yml"; then
+            echo "✅ checkout 失败，但已通过 GitHub API 取到 compose（已刷新本地缓存）"
+            CHOSEN="$CACHE/docker-compose.yml"
+          elif [ -f "$CACHE/docker-compose.yml" ]; then
+            echo "⚠️ API 也不通，回退到本地缓存"
+            CHOSEN="$CACHE/docker-compose.yml"
+          elif [ -f "$DEPLOY_DIR/docker-compose.yml" ]; then
+            echo "⚠️ 无缓存，回退到部署目录存量 compose"
+            CHOSEN="$DEPLOY_DIR/docker-compose.yml"
+          else
+            echo "❌ 没有可用的 docker-compose.yml（checkout / API 均失败且无缓存）"
+            exit 1
+          fi
+          echo "APP_COMPOSE_FILE=$CHOSEN" >> "$GITHUB_ENV"
+          echo "实际使用的 compose：$CHOSEN"
+
+      - name: 记录当前镜像
+        run: |
+          echo "将要部署的 tag: $TAG"
+          docker inspect -f '{{.Image}}' "$APP_SERVICE" 2>/dev/null || echo "none"
+          docker images --format '{{.Repository}}:{{.Tag}} {{.CreatedAt}}' | head -5
+
+      - name: Pull 镜像
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          if [ -z "$TAG" ]; then echo "❌ image_tag 为空"; exit 1; fi
+          mkdir -p "$DOCKER_CONFIG"
+          COMPOSE="docker compose -f $APP_COMPOSE_FILE --project-directory $DEPLOY_DIR"
+
+          # 只拉主服务：第三方镜像（node / 中间件）本地已有，跟着拉会把整条流程拖死
+          try_pull() {
+            for i in 1 2 3; do
+              echo "--- 尝试 $1（第 $i 次）---"
+              if APP_IMAGE="$1" $COMPOSE pull "$APP_SERVICE"; then
+                echo "APP_IMAGE=$1" >> "$GITHUB_ENV"
+                echo "✅ 拉取成功：$1"
+                return 0
+              fi
+              sleep 5
+            done
+            return 1
+          }
+
+          if [ -n "${IMAGE_ACR:-}" ] && try_pull "$IMAGE_ACR:$TAG"; then exit 0; fi
+          echo "⚠️ ACR 未配置或失败，回落 Docker Hub"
+          if try_pull "$IMAGE_DOCKERHUB:$TAG"; then exit 0; fi
+          echo "⚠️ Docker Hub 失败，回落 GHCR"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          try_pull "$IMAGE_GHCR:$TAG"
+
+      - name: 重建容器
+        run: |
+          set -e
+          COMPOSE="docker compose -f $APP_COMPOSE_FILE --project-directory $DEPLOY_DIR"
+          # 如果 compose 里有可选 sidecar（用 profiles 隔离），想一起起就改成：
+          #   $COMPOSE --profile sidecar up -d --remove-orphans
+          # 但保留「失败回退到不带 profile 的 up -d」，别让附属服务拖垮主服务。
+          if $COMPOSE up -d --remove-orphans; then
+            echo "✅ 已部署"
+          else
+            echo "❌ up -d 失败，输出日志"
+            $COMPOSE logs --tail 80
+            exit 1
+          fi
+
+      - name: 健康检查
+        run: |
+          set -e
+          for i in $(seq 1 20); do
+            if curl -fsS -m 3 "$HEALTH_URL" > /dev/null; then
+              echo "✅ 服务已就绪（第 ${i} 次探测）"
+              docker image prune -f --filter "until=24h" > /dev/null 2>&1 || true
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "❌ 20 次探测仍不可用，输出容器日志："
+          docker compose -f "$APP_COMPOSE_FILE" --project-directory "$DEPLOY_DIR" logs --tail 80
+          exit 1
+
+      - name: 部署后状态
+        if: always()
+        run: |
+          docker ps --filter name="$APP_SERVICE" --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+          df -h / | tail -1
