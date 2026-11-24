@@ -13,6 +13,10 @@
 
 ## 安装
 
+本仓库为**私有**，两条获取路径：
+
+**路径一：有仓库权限（协作者）**
+
 ```bash
 git clone <repo-url> skills-hub && cd skills-hub
 
@@ -23,7 +27,18 @@ git clone <repo-url> skills-hub && cd skills-hub
 ./scripts/install.sh --force            # 覆盖同名旧版本
 ```
 
+**路径二：拿到 zip 包（无仓库权限）**
+
+```bash
+unzip skills-hub.zip -d skills-hub && cd skills-hub
+CODEBUDDY_SKILLS_DIR=~/.workbuddy/skills ./scripts/install.sh
+```
+
+或者更直接：把 `skills/<技能名>/` 整个目录复制到 `~/.workbuddy/skills/`（WorkBuddy）
+或 `~/.codebuddy/skills/`（CodeBuddy）下，效果相同。
+
 自定义安装目录：`CODEBUDDY_SKILLS_DIR=/path/to/skills ./scripts/install.sh`。
+装完把 `config.example.json` 复制成 `config.json` 填凭据；`requests` 需自行 `pip install`。
 安装完成后通常需要重启会话，技能才会出现在可用列表中。
 
 ## sspanel-purchase 速览
