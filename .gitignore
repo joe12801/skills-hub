@@ -5,3 +5,5 @@ __pycache__/
 *.log
 qr*.png
 .env
+# 真实凭据（各技能的 config.json），只提交 config.example.json
+config.json

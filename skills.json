@@ -18,6 +18,23 @@
       "requires": ["python3", "requests"],
       "entry": "scripts/panel.py",
       "tags": ["payment", "sspanel", "vmqpay", "airport", "automation"]
+    },
+    {
+      "name": "lovebits-netdisk",
+      "version": "1.0.0",
+      "path": "skills/lovebits-netdisk",
+      "summary": "lovebits.uk 资源站登录、按片名搜索百度网盘链接，经百度网盘连接器转存、清洗推广文件名、生成手机可识别的分享短链。",
+      "triggers": [
+        "lovebits / 小小千 / lovebits.uk",
+        "搜索转存某某电影",
+        "把这部片存我网盘",
+        "搜到的资源分享个链接给我",
+        "网盘链接手机上打不开",
+        "把文件名里的公众号广告去掉"
+      ],
+      "requires": ["python3", "requests", "baidu-netdisk connector"],
+      "entry": "scripts/lb.py",
+      "tags": ["netdisk", "baidu", "search", "share", "lovebits", "automation"]
     }
   ]
 }
