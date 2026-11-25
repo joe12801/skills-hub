@@ -47,10 +47,12 @@ DEFAULT_PASSWORD = os.environ.get("SSPANEL_DEFAULT_PASSWORD", "12345678")
 # 因此所有请求统一走带重试的包装，默认 3 次、指数退避。
 RETRIES = int(os.environ.get("SSPANEL_RETRIES", "3"))
 TIMEOUT = float(os.environ.get("SSPANEL_TIMEOUT", "40"))
+# 站点偶发 TLS 握手挂死，连接阶段 8 秒即判失败立刻重试，避免干等整个读超时
+CONNECT_TIMEOUT = float(os.environ.get("SSPANEL_CONNECT_TIMEOUT", "8"))
 
 
 def rq(method, url, **kw):
-    kw.setdefault("timeout", TIMEOUT)
+    kw.setdefault("timeout", (CONNECT_TIMEOUT, TIMEOUT))
     last = None
     for i in range(RETRIES):
         try:
@@ -61,7 +63,7 @@ def rq(method, url, **kw):
         except Exception as e:  # 网络抖动/握手超时一律重试
             last = e
             if i < RETRIES - 1:
-                time.sleep(2 * (i + 1))
+                time.sleep(i + 1)  # 退避从 1s 起，别在重试前干等
     raise SystemExit(f"[FAIL] {method} {url} 重试 {RETRIES} 次仍失败：{type(last).__name__}: {last}")
 
 
@@ -341,9 +343,9 @@ def _create_order(s, base, gateway, amount, pay_type):
         params={"price": amount, "type": pay_type},
         allow_redirects=False,
     )
-    loc = r.headers.get("Location")
-    if not loc:
-        sys.exit(f"[FAIL] 未获得支付网关跳转，返回 HTTP {r.status_code}：{r.text[:200]}")
+    loc = r.headers.get("Location") or ""
+    if not loc or "auth/login" in loc:
+        sys.exit(f"[FAIL] 未获得支付网关跳转（会话可能失效，请先 login）：HTTP {r.status_code} {r.text[:120]}")
 
     g = rq("GET", loc, headers={"User-Agent": UA})
     m = re.search(r"orderId=(\d+)", g.text) or re.search(r"orderId=(\d+)", loc)
@@ -361,9 +363,7 @@ def _create_order(s, base, gateway, amount, pay_type):
 
 
 def cmd_recharge(args):
-    s, base, gateway = get_session(args)
-    if not need_login(s, base):
-        sys.exit("[FAIL] 未登录或会话已过期，请先执行 login")
+    s, base, gateway = get_session(args)  # 登录态由 _create_order 的 302 兜底判断，省一次探测往返
 
     pay_type = PAY_TYPES.get(str(args.type).lower())
     if not pay_type:
