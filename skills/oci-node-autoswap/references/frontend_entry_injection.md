@@ -76,6 +76,29 @@ h(
 替换范围要覆盖 `assets/*.js` 全部文本（`__vite__mapDeps` 数组 + 动态 `import()` 字面量）
 和 `index.html` 的 script src。自己新增的文件用 `?v=ocr2` 控版本即可。
 
+### ★ 换名后必须保留旧文件名副本（踩过一次整页白屏）
+
+**不要删旧名**，把新内容同时写一份到旧文件名。否则任何缓存住旧 `index.html` 的客户端
+会按旧名取 chunk，而这类面板对缺失的静态资源**返回 `200 application/json` + 52 字节错误体**
+而不是 404 —— 浏览器拿 `application/json` 去执行 ES module，MIME 校验失败，`#app` 不挂载，
+**整页纯白，登录框都没有**，控制台只有一条 MIME 错误。服务端一切正常，极易误判成后端挂了。
+
+```bash
+# 换名后立刻补旧名副本
+cp index-BT4Nj1Ah-ocr1.js                  index-BT4Nj1Ah.js
+cp InstanceList-CrbjVw3X-ocr1.js           InstanceList-CrbjVw3X.js
+cp InstanceDrawerListPanel-BQFn8z08-ocr1.js InstanceDrawerListPanel-BQFn8z08.js
+```
+
+排查口诀：**静态资源只看状态码会误判，必须看 `Content-Type` 与字节数。**
+
+```bash
+curl -s -o /dev/null -w '%{http_code} %{content_type} %{size_download}\n' \
+  http://127.0.0.1:6699/assets/index-BT4Nj1Ah.js
+# 正确：200 text/javascript 272780
+# 异常：200 application/json 52   ← 就是这个导致白屏
+```
+
 ## 写回 JAR 的两个坑
 
 ```bash
