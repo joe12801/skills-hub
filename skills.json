@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-25",
+  "updatedAt": "2026-11-26",
   "skills": [
     {
       "name": "sspanel-purchase",
@@ -445,6 +445,37 @@
         "arm64",
         "amd64",
         "package"
+      ]
+    },
+    {
+      "name": "oci-node-autoswap",
+      "version": "1.0.0",
+      "path": "skills/oci-node-autoswap",
+      "summary": "为 OCI 代理节点搭建被国内封锁时的自动容灾：国内探测节点定时探测，连续失败先换端口（+1 递增）、端口池用尽才换 OCI 弹性公网 IP；新 IP 再从国内验证，成功后同步 Cloudflare A 记录与面板数据库 node 表的 offset_port_user/node_ip。",
+      "triggers": [
+        "节点被封自动换IP",
+        "国内访问不了自动换端口",
+        "OCI换IP自动化",
+        "端口累加 被封换端口",
+        "Cloudflare A记录自动更新",
+        "节点不通自动切换",
+        "自动换IP端口"
+      ],
+      "requires": [
+        "python3",
+        "paramiko",
+        "pymysql",
+        "oci",
+        "国内探测节点(cron)"
+      ],
+      "entry": "scripts/node_auto_swap.py",
+      "tags": [
+        "oci",
+        "node",
+        "autoswap",
+        "cloudflare",
+        "dns",
+        "blocked"
       ]
     }
   ]

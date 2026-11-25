@@ -1,16 +1,17 @@
 # skills-hub
 
-把真实跑通过的工作流固化成 AI 能直接执行的技能。**16 个技能，装上就能用，不用先读代码。**
+把真实跑通过的工作流固化成 AI 能直接执行的技能。**17 个技能，装上就能用，不用先读代码。**
 
 新人只要走完下面四步，五分钟内就能让技能跑起来：**装 → 认 → 挑 → 开**。
 
 ```
-本仓库 16 个技能
+本仓库 17 个技能
 ├── 账号与资源    sspanel-purchase · lovebits-netdisk
 ├── 小智音乐服务  meowmusic-deploy · meowmusic-ops · meowmusic-firmware · meowmusic-playback-triage
 ├── 基础设施      windows-remote-ops · fnos-nas-docker · service-autostart
 ├── 流水线与接口  gha-selfhosted-fleet · gha-docker-deploy · web-api-error-contract
-└── 工程与发布    github-opensource-launch · youtube-warp-unblock · container-registry-publish · fnos-fpk-release
+├── 工程与发布    github-opensource-launch · youtube-warp-unblock · container-registry-publish · fnos-fpk-release
+└── 网络与节点    oci-node-autoswap
 ```
 
 ---
@@ -28,7 +29,7 @@ skills/<技能名>/
 
 装到技能目录后，AI 会根据你说的话自动判断该不该加载它——**你不需要记命令，说出你的意图就行**。但每个技能也都能脱离 AI 单独用，`scripts/` 里的脚本都是普通 shell / Python / PowerShell。
 
-十六个技能的 `SKILL.md` 都遵守同一条底线：**开头写「何时使用 / 不适用」，正文列「铁律」，每条铁律后面跟着一次真实踩过的坑。** 所以照着做，等于跳过了我们踩过的所有弯路。
+十七个技能的 `SKILL.md` 都遵守同一条底线：**开头写「何时使用 / 不适用」，正文列「铁律」，每条铁律后面跟着一次真实踩过的坑。** 所以照着做，等于跳过了我们踩过的所有弯路。
 
 ---
 
@@ -104,7 +105,7 @@ head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/descr
 
 ---
 
-## 三、十六个技能全景
+## 三、十七个技能全景
 
 | 技能 | 版本 | 一句话 | 依赖 | 入口 |
 |---|---|---|---|---|
@@ -124,6 +125,7 @@ head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/descr
 | [service-autostart](skills/service-autostart/SKILL.md) | 1.0.0 | 常驻程序开机自启：nssm / systemd、崩溃重启、PATH 补全、日志轮转 | `nssm` 或 `systemd` | `install-service.ps1` |
 | [container-registry-publish](skills/container-registry-publish/SKILL.md) | 1.0.0 | 双架构镜像推 GHCR / Docker Hub / 阿里云 ACR，digest 对齐 | `docker` `buildx` `Actions` | `templates/build-push.yml` |
 | [fnos-fpk-release](skills/fnos-fpk-release/SKILL.md) | 1.0.0 | 飞牛 FPK 打包发布：三架构、checksum、端口冲突重打包、安装验证 | `bash` `tar` `gh` | `check-fpk.sh` |
+| [oci-node-autoswap](skills/oci-node-autoswap/SKILL.md) | 1.0.0 | 节点被国内封锁自动换 IP/端口：端口优先递增、用尽才换 IP、新 IP 国内验证、CF DNS + 面板库同步 | `python3` `paramiko` `pymysql` `oci` | `node_auto_swap.py` |
 
 机器可读索引在 [skills.json](skills.json)（含全部触发词），脚本要按名称检索技能时读它。
 
@@ -151,6 +153,7 @@ head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/descr
 | 关掉终端就掉线 / 要开机自启 / SYSTEM 找不到 ffmpeg | `service-autostart` | ~~gha-docker-deploy~~（那管流水线） |
 | 镜像同时推 GHCR / Docker Hub / 阿里云 ACR、ACR 登录或 provenance 报错 | `container-registry-publish` | ~~gha-docker-deploy~~（那管 workflow 编排与部署） |
 | 打 ARM64/AMD64 的 FPK、推 Release、装到飞牛 | `fnos-fpk-release` | ~~fnos-nas-docker~~（那管 Docker 本身起不来） |
+| 节点在国内访问不了、要自动换 IP/端口 | `oci-node-autoswap` | ~~youtube-warp-unblock~~（那是客户端出口被风控，不是节点被封） |
 
 两个 GitHub Actions 技能最容易选错，记一句：**`gha-selfhosted-fleet` 管「机器进得来」，`gha-docker-deploy` 管「流水线跑得通」**。两台以上机器 + 一次推多台，是前者；单项目构建推镜像再部署一台，是后者。
 
@@ -418,6 +421,22 @@ gh release create <tag> dist/*.fpk dist/*.sha256 --notes-file docs/RELEASE.md
 
 细节见 [references/pitfalls.md](skills/fnos-fpk-release/references/pitfalls.md)。
 
+### 17. oci-node-autoswap — 节点被封自动换 IP / 端口
+
+```bash
+python3 $SKILLS/oci-node-autoswap/scripts/deploy_remote.py \
+  --host <国内探测节点IP> --port <SSH端口> --user <用户> --password <密码> \
+  --workdir <绝对路径> --config ./config.json --key ./oci_key.pem
+python3 $SKILLS/oci-node-autoswap/scripts/setup_probe.py \
+  --host <国内探测节点IP> --port <SSH端口> --user <用户> --password <密码> \
+  --workdir <绝对路径> --interval 5
+cd <workdir> && export PYTHONPATH=<workdir>/pylibs && python3 node_auto_swap.py check
+```
+
+**必须知道的坑**：探测节点的出口 IP 必须真是国内（路由器开着代理会让判定完全失真）；先换端口、端口用尽才换 IP；换 IP 后要用**新 IP 直连**验证并更新 Cloudflare A 记录与面板库，DNS 缓存会让域名连到旧 IP。接入已有节点时保留当前端口作游标起点，别重置成池首值。
+
+细节见 [references/pitfalls.md](skills/oci-node-autoswap/references/pitfalls.md)。
+
 ---
 
 ## 六、依赖与凭据速查
@@ -439,6 +458,7 @@ gh release create <tag> dist/*.fpk dist/*.sha256 --notes-file docs/RELEASE.md
 | nssm（Win）/ systemd（Linux） | service-autostart | 管理员 / root 权限 |
 | `docker` + buildx + `gh` CLI | container-registry-publish | 三个 registry 的 secrets |
 | `tar` + `gh` CLI + 飞牛 NAS | fnos-fpk-release | `appcenter-cli install-fpk ... -v 1` |
+| `python3` + `paramiko` + `pymysql` + `oci` SDK | oci-node-autoswap | 探测节点 `pip --target=<workdir>/pylibs`；`config.json` 权限 600 |
 
 **凭据规则（全仓库统一）**：密码只走命令行参数或环境变量（`MEOW_SSH_PASS` / `GH_TOKEN` / `SSPANEL_*`），文件权限 600，**绝不写进 SKILL.md、日志或 git**。`config.json`、`.env` 都已在 `.gitignore` 里。
 
@@ -502,7 +522,8 @@ skills-hub/
 │   ├── youtube-warp-unblock/      # yt-dlp 风控诊断与 WARP 换出口
 │   ├── service-autostart/         # 开机自启服务（nssm / systemd）
 │   ├── container-registry-publish/ # 多架构镜像推三 registry
-│   └── fnos-fpk-release/          # 飞牛 FPK 打包与 Release
+│   ├── fnos-fpk-release/          # 飞牛 FPK 打包与 Release
+│   └── oci-node-autoswap/         # 节点被封自动换 IP/端口
 ├── scripts/
 │   └── install.sh              # 安装 / 软链 / 列表 / 覆盖
 └── README.md
