@@ -30,6 +30,31 @@ Content-Type: application/json
 
 后续请求只需带 `uid` + `key` + `email` 即可维持登录。会话探测：`GET {panel}/user`，未登录会 302 到 `/auth/login`。
 
+邮箱不存在时返回 `{"ret":0,"msg":"邮箱不存在"}` —— 这是自动注册的触发条件（其它失败原因如密码错误不会带这三个字）。
+
+## 1.1 注册
+
+```
+POST {panel}/auth/register
+Content-Type: application/x-www-form-urlencoded
+
+code=0&name=<昵称>&email=<邮箱>&passwd=<密码>&repasswd=<密码>
+```
+
+成功：
+
+```json
+{"ret":1,"msg":"注册成功"}
+```
+
+要点：
+
+- 表单字段与前端一致（`code` 为邀请码，留 `0` 即可）。
+- **无邮箱验证、无图形验证码**，提交即建号并直接写入登录 cookie（等价于注册后自动登录）。
+- 因此注册后**不要再 POST `/auth/login`**：带着登录态请求会 302 到 `/user`，返回 HTML 而非 JSON，看起来像失败。
+- `name` 留空时用邮箱 `@` 前缀，重名会被站点接受（昵称不唯一）。
+- 新账号默认有效期 7 天（`account_expire` = 注册日 +7），等级「普通用户」。
+
 ## 2. 账户信息
 
 ```

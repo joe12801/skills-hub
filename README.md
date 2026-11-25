@@ -108,7 +108,7 @@ head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/descr
 
 | 技能 | 版本 | 一句话 | 依赖 | 入口 |
 |---|---|---|---|---|
-| [sspanel-purchase](skills/sspanel-purchase/SKILL.md) | 1.1.0 | 机场面板登录、查余额、扫码充值、买套餐、返回订阅地址 | `python3` `requests` | `panel.py` |
+| [sspanel-purchase](skills/sspanel-purchase/SKILL.md) | 1.2.0 | 机场面板：邮箱不存在自动注册（默认密码 12345678）、登录、查余额、扫码充值、买套餐、返回订阅地址 | `python3` `requests` | `panel.py` |
 | [lovebits-netdisk](skills/lovebits-netdisk/SKILL.md) | 1.0.0 | 资源站搜片 → 转存百度网盘 → 清洗文件名 → 发短链 | `python3` `requests` + 网盘连接器 | `lb.py` |
 | [meowmusic-deploy](skills/meowmusic-deploy/SKILL.md) | 1.0.0 | 把音乐服务部署到任意 Docker 主机，装完自动四项校验 | `docker` `curl` | `deploy-verify.sh` |
 | [meowmusic-ops](skills/meowmusic-ops/SKILL.md) | 1.1.0 | 已跑实例的日常运维：巡检、更新镜像、跨机传镜像、迁数据 | `python3` `paramiko` `docker` | `rsh.py` |
@@ -307,6 +307,7 @@ sh $SKILLS/meowmusic-playback-triage/scripts/ttfb-compare.sh 谁明浪子心 王
 cd $SKILLS/sspanel-purchase/scripts
 
 python3 panel.py login --email you@example.com --password '******'
+python3 panel.py login --email new@example.com  # 邮箱不存在会自动注册（密码 12345678）
 python3 panel.py info                      # 余额 / 等级 / 到期
 python3 panel.py plans                     # 套餐 id、价格、流量、周期
 python3 panel.py recharge --amount 20 --type weixin --qr ./qr.png
@@ -314,6 +315,8 @@ python3 panel.py wait  --order 2026... --timeout 120
 python3 panel.py buy   --shop 1
 python3 panel.py sub   --protocol trojan   # 拿 Trojan 订阅地址
 ```
+
+**自动注册**：`login` 先试登录，接口回「邮箱不存在」就自动建号再登录，密码统一 `12345678`（`--no-register` 可关）。站点无邮箱验证、无图形验证码，注册即生效；也因此**注册后不要再登一次**，会 302 回 HTML。
 
 **必须知道的坑**：面板前端（Vue + jQuery）会间歇卡死、点了不跳转，但**接口一直可用**，所以全程走 HTTP 不点按钮。**二维码只有 5 分钟有效期**，过期就重新下单；**到账以面板余额为准**，网关的 `checkOrder` 会滞后。金额和套餐必须先跟人确认，二维码必须本人扫。
 

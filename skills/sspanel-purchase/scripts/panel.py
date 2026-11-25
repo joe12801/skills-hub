@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
-SSPanel-UIM 面板操作 CLI —— 登录 / 查余额 / 充值下单 / 出二维码 / 轮询到账 / 购买套餐。
+SSPanel-UIM 面板操作 CLI —— 注册/登录 / 查余额 / 充值下单 / 出二维码 / 轮询到账 / 购买套餐 / 取订阅。
 
 设计原则：全程走 HTTP 接口，不依赖浏览器渲染。
 站点前端（Vue + jQuery）偶发页面卡死、点击不触发，接口层则稳定可复现。
 
 示例：
     python3 panel.py login --email a@b.com --password 12345678
+    python3 panel.py login --email new@b.com        # 不存在则自动注册，密码 12345678
+    python3 panel.py register --email new@b.com     # 显式注册
     python3 panel.py info
     python3 panel.py plans
     python3 panel.py recharge --amount 20 --type weixin --qr ./qr.png
@@ -37,6 +39,9 @@ DEFAULT_PANEL = "https://panel.994938.xyz"
 DEFAULT_GATEWAY = "http://pay.994938.xyz"
 
 PAY_TYPES = {"weixin": "1", "wechat": "1", "alipay": "2", "1": "1", "2": "2"}
+
+# 用户约定：给到不存在的邮箱时自动注册，密码统一用这个
+DEFAULT_PASSWORD = os.environ.get("SSPANEL_DEFAULT_PASSWORD", "12345678")
 
 # 该站点常见 TLS 握手超时（实测 curl/requests 交替超时、偶发 6s+ 才连通），
 # 因此所有请求统一走带重试的包装，默认 3 次、指数退避。
@@ -209,31 +214,90 @@ def parse_plans(html):
 
 
 # --------------------------------------------------------------------- 命令
-def cmd_login(args):
-    # 关键：换账号登录必须用干净会话，否则旧 cookie 会让 /auth/login 直接 302 到 /user，
-    # 接口返回的是 HTML 页面而不是 {"ret":..} 的 JSON，脚本会误报“返回非 JSON”。
-    s, base, gateway = get_session(args, fresh=True)
-    payload = {
-        "email": args.email,
-        "passwd": args.password,
-        "code": args.code or "",
-        "remember_me": False,
-    }
+def _login_once(s, base, email, password, code=""):
+    """提交一次登录，返回接口 JSON。"""
     r = srq(
         s,
         "POST",
         base + "/auth/login",
-        json=payload,
+        json={"email": email, "passwd": password, "code": code or "", "remember_me": False},
         headers={"Origin": base, "Referer": base + "/auth/login"},
+    )
+    try:
+        return r.json()
+    except Exception:
+        # 已有登录态时 POST /auth/login 会被 302 到 /user，返回的是 HTML。
+        # 刚注册完就属于这种情况，只要 /user 能进就视为登录成功。
+        if need_login(s, base):  # True = /user 返回 200，已登录
+            return {"ret": 1, "msg": "已处于登录状态"}
+        hint = "（返回 HTML 通常是旧会话未清理，请确认已用 fresh 会话登录）"
+        sys.exit(f"[FAIL] 登录接口返回非 JSON：HTTP {r.status_code} {r.text[:200]}{hint}")
+
+
+def do_register(s, base, email, password, name=None):
+    """调用 /auth/register 注册。返回 (ok, msg)。
+
+    字段与前端一致：code/name/email/passwd/repasswd，表单编码提交。
+    站点无图形验证码、无邮箱验证，注册成功即自动登录。
+    """
+    name = name or email.split("@")[0]
+    r = srq(
+        s,
+        "POST",
+        base + "/auth/register",
+        data={"code": 0, "name": name, "email": email, "passwd": password, "repasswd": password},
+        headers={"Origin": base, "Referer": base + "/auth/register"},
     )
     try:
         data = r.json()
     except Exception:
-        hint = "（返回 HTML 通常是旧会话未清理，请确认已用 fresh 会话登录）"
-        sys.exit(f"[FAIL] 登录接口返回非 JSON：HTTP {r.status_code} {r.text[:200]}{hint}")
+        return False, f"注册接口返回非 JSON：HTTP {r.status_code} {r.text[:150]}"
+    return data.get("ret") == 1, data.get("msg")
+
+
+def cmd_register(args):
+    s, base, gateway = get_session(args, fresh=True)
+    ok, msg = do_register(s, base, args.email, args.password, args.name)
+    if not ok:
+        sys.exit(f"[FAIL] 注册失败：{msg}")
+    # 注册接口成功即自动登录，此时再 POST /auth/login 会返回 HTML，直接复用现有会话
+    if need_login(s, base):  # True = /user 返回 200，已登录
+        data = {"ret": 1, "msg": "注册成功并已自动登录"}
+    else:
+        data = _login_once(s, base, args.email, args.password)
+    if data.get("ret") != 1:
+        sys.exit(f"[FAIL] 注册成功但登录失败：{data.get('msg')}")
+    persist(s, base, gateway)
+    info = {}
+    try:
+        info = parse_info(srq(s, "GET", base + "/user").text)
+    except Exception:
+        pass
+    out({"register": "OK", "email": args.email, "password": args.password,
+         "msg": msg, **info}, args.json)
+
+
+def cmd_login(args):
+    # 关键：换账号登录必须用干净会话，否则旧 cookie 会让 /auth/login 直接 302 到 /user，
+    # 接口返回的是 HTML 页面而不是 {"ret":..} 的 JSON，脚本会误报“返回非 JSON”。
+    s, base, gateway = get_session(args, fresh=True)
+    data = _login_once(s, base, args.email, args.password, args.code)
+    registered = False
 
     if data.get("ret") != 1:
-        sys.exit(f"[FAIL] 登录失败：{data.get('msg')}")
+        msg = str(data.get("msg") or "")
+        # 用户约定：邮箱不存在就直接注册，默认密码 12345678（可用 --no-register 关掉）
+        if not getattr(args, "no_register", False) and ("不存在" in msg or "未注册" in msg):
+            ok, rmsg = do_register(s, base, args.email, args.password, getattr(args, "name", None))
+            if not ok:
+                sys.exit(f"[FAIL] 邮箱未注册（{msg}），自动注册失败：{rmsg}")
+            registered = True
+            if need_login(s, base):  # True = /user 返回 200，已登录
+                data = {"ret": 1, "msg": "注册成功并已自动登录"}
+            else:
+                data = _login_once(s, base, args.email, args.password, args.code)
+        if data.get("ret") != 1:
+            sys.exit(f"[FAIL] 登录失败：{data.get('msg')}")
 
     persist(s, base, gateway)
     info = {}
@@ -241,7 +305,12 @@ def cmd_login(args):
         info = parse_info(srq(s, "GET", base + "/user").text)
     except Exception:
         pass
-    out({"login": "OK", "msg": data.get("msg"), **info}, args.json)
+    result = {"login": "OK", "msg": data.get("msg"), **info}
+    if registered:
+        result["auto_registered"] = True
+        result["registered_password"] = args.password
+        result["note"] = f"该邮箱原先不存在，已自动注册（密码 {args.password}）并登录"
+    out(result, args.json)
 
 
 def cmd_info(args):
@@ -491,11 +560,19 @@ def main():
     ap.add_argument("--json", action="store_true", help="以 JSON 输出结果")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("login", help="登录并保存会话")
+    p = sub.add_parser("login", help="登录并保存会话（邮箱不存在时自动注册）")
     p.add_argument("--email", required=True)
-    p.add_argument("--password", required=True)
+    p.add_argument("--password", default=DEFAULT_PASSWORD, help=f"默认 {DEFAULT_PASSWORD}")
     p.add_argument("--code", default="", help="两步验证码，未开启可忽略")
+    p.add_argument("--name", help="自动注册时的昵称，默认取邮箱前缀")
+    p.add_argument("--no-register", action="store_true", help="邮箱不存在时不自动注册")
     p.set_defaults(func=cmd_login)
+
+    p = sub.add_parser("register", help="直接注册新账号并登录")
+    p.add_argument("--email", required=True)
+    p.add_argument("--password", default=DEFAULT_PASSWORD, help=f"默认 {DEFAULT_PASSWORD}")
+    p.add_argument("--name", help="昵称，默认取邮箱前缀")
+    p.set_defaults(func=cmd_register)
 
     sub.add_parser("info", help="查看余额/等级/到期时间").set_defaults(func=cmd_info)
     sub.add_parser("plans", help="列出商店套餐").set_defaults(func=cmd_plans)

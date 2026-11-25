@@ -4,9 +4,9 @@
   "skills": [
     {
       "name": "sspanel-purchase",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "path": "skills/sspanel-purchase",
-      "summary": "SSPanel-UIM 面板登录、充值（微信/支付宝扫码）、等到账、扣余额购买套餐，并返回各协议订阅地址（含 Trojan），纯 HTTP 实现。",
+      "summary": "SSPanel-UIM 面板：邮箱不存在自动注册（默认密码 12345678）、登录、充值扫码、等到账、买套餐、返回各协议订阅（含 Trojan），纯 HTTP。",
       "triggers": [
         "panel.xxxx.xyz 面板",
         "充值 20 块",
@@ -14,7 +14,9 @@
         "买个 20 元套餐",
         "续费机场/加速器",
         "查余额和套餐",
-        "返回 Trojan 订阅地址"
+        "返回 Trojan 订阅地址",
+        "自动注册账号",
+        "邮箱不存在就注册"
       ],
       "requires": [
         "python3",

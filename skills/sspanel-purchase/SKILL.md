@@ -21,6 +21,7 @@ description: 在 SSPanel-UIM 机场/游戏加速器面板上完成登录、查�
 5. 密码只从用户消息读取、通过命令行参数传入，**不要写进回复、日志或状态文件**；会话 cookie 存 `~/.cache/sspanel-purchase/session.json`（权限 600）。
 6. 买完必须回读用户中心，用**等级 + 到期时间 + 余额**三项交叉验证，再汇报。
 7. **买完必须把订阅地址一并返回**，并优先给 Trojan：`sub --protocol trojan`。用户要的就是能直接导入客户端的链接。
+8. **用户给的邮箱如果不存在，直接注册**，默认密码 `12345678`（用户 2026-11-25 明确约定）；`login` 已内置该行为，看到 `auto_registered: True` 就说明是新账号，汇报时要点明「已自动注册，密码 12345678」。站点无邮箱验证、无图形验证码，注册即生效。
 
 ## 脚本
 
@@ -31,7 +32,8 @@ python3 panel.py <command>   # 全部命令支持 --json；--base/--gateway 可�
 
 | 命令 | 作用 | 关键输出 |
 |---|---|---|
-| `login --email E --password P` | 登录并持久化会话 | `login: OK`、余额、等级、到期 |
+| `login --email E [--password P]` | 登录并持久化会话；**邮箱不存在时自动注册**（默认密码 12345678） | `login: OK`、余额、等级、到期、`auto_registered` |
+| `register --email E [--password P]` | 直接注册新账号并登录 | `register: OK`、余额、等级、到期 |
 | `info` | 查当前账户 | `balance` / `level` / `level_expire` / `account_expire` |
 | `plans` | 列商店套餐 | `id` / 名称 / 价格 / 流量 / 周期 / 等级 |
 | `recharge --amount 20 --type weixin --qr qr.png` | 创建充值订单 + 下载二维码 | `order_id`、`really_price`（实际应付）、`pay_url`、`qr_file` |
@@ -47,6 +49,10 @@ python3 panel.py <command>   # 全部命令支持 --json；--base/--gateway 可�
 ```bash
 python3 panel.py info    # 有输出即已登录，可直接跳到第 2 步
 python3 panel.py login --email <用户给的> --password <用户给的>
+
+# 用户只给邮箱、或该邮箱从未注册过：省略 --password 即可，
+# 脚本先尝试登录，接口返回「邮箱不存在」就自动注册（密码 12345678）再登录。
+python3 panel.py login --email joe12801@163.com
 ```
 
 **第 1 步 报价确认**
@@ -102,6 +108,8 @@ python3 panel.py info
 | 请求随机 TLS 握手超时 | 站点网络抖动 | 脚本已内置 3 次重试（`SSPANEL_RETRIES`/`SSPANEL_TIMEOUT` 可调） |
 | 订阅能打开但节点叫「账户已过期，请续费后使用」 | 账号到期时间早于当前时间（含后台手改导致日期回退） | `info` 看 `account_expire`，先修有效期，链接不变 |
 | 到期时间与预期差一年 | 后台手改日期时年份字段错位 | 以 `info` 显示的 `account_expire` 为准，跟用户确认 |
+| 注册后紧接着登录，接口返回 HTML | 注册接口成功即自动登录，再 POST `/auth/login` 会 302 到 `/user` | 脚本已处理：`/user` 能进就复用会话，不再重复登录 |
+| 登录提示「邮箱不存在」 | 该邮箱未注册 | `login` 自动注册（密码 12345678），或用 `register` 显式注册；`--no-register` 可禁用 |
 
 ## 浏览器兜底（仅当接口不可用时）
 
