@@ -1,14 +1,14 @@
 # skills-hub
 
-把真实跑通过的工作流固化成 AI 能直接执行的技能。**17 个技能，装上就能用，不用先读代码。**
+把真实跑通过的工作流固化成 AI 能直接执行的技能。**18 个技能，装上就能用，不用先读代码。**
 
 新人只要走完下面四步，五分钟内就能让技能跑起来：**装 → 认 → 挑 → 开**。
 
 ```
-本仓库 17 个技能
+本仓库 18 个技能
 ├── 账号与资源    sspanel-purchase · lovebits-netdisk
 ├── 小智音乐服务  meowmusic-deploy · meowmusic-ops · meowmusic-firmware · meowmusic-playback-triage
-├── 基础设施      windows-remote-ops · fnos-nas-docker · service-autostart
+├── 基础设施      windows-remote-ops · fnos-nas-docker · service-autostart · cert-renew-cronfix
 ├── 流水线与接口  gha-selfhosted-fleet · gha-docker-deploy · web-api-error-contract
 ├── 工程与发布    github-opensource-launch · youtube-warp-unblock · container-registry-publish · fnos-fpk-release
 └── 网络与节点    oci-node-autoswap
@@ -29,7 +29,7 @@ skills/<技能名>/
 
 装到技能目录后，AI 会根据你说的话自动判断该不该加载它——**你不需要记命令，说出你的意图就行**。但每个技能也都能脱离 AI 单独用，`scripts/` 里的脚本都是普通 shell / Python / PowerShell。
 
-十七个技能的 `SKILL.md` 都遵守同一条底线：**开头写「何时使用 / 不适用」，正文列「铁律」，每条铁律后面跟着一次真实踩过的坑。** 所以照着做，等于跳过了我们踩过的所有弯路。
+十八个技能的 `SKILL.md` 都遵守同一条底线：**开头写「何时使用 / 不适用」，正文列「铁律」，每条铁律后面跟着一次真实踩过的坑。** 所以照着做，等于跳过了我们踩过的所有弯路。
 
 ---
 
@@ -105,7 +105,7 @@ head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/descr
 
 ---
 
-## 三、十七个技能全景
+## 三、十八个技能全景
 
 | 技能 | 版本 | 一句话 | 依赖 | 入口 |
 |---|---|---|---|---|
@@ -126,6 +126,7 @@ head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/descr
 | [container-registry-publish](skills/container-registry-publish/SKILL.md) | 1.0.0 | 双架构镜像推 GHCR / Docker Hub / 阿里云 ACR，digest 对齐 | `docker` `buildx` `Actions` | `templates/build-push.yml` |
 | [fnos-fpk-release](skills/fnos-fpk-release/SKILL.md) | 1.0.0 | 飞牛 FPK 打包发布：三架构、checksum、端口冲突重打包、安装验证 | `bash` `tar` `gh` | `check-fpk.sh` |
 | [oci-node-autoswap](skills/oci-node-autoswap/SKILL.md) | 1.0.0 | 节点被国内封锁自动换 IP/端口：端口优先递增、用尽才换 IP、新 IP 国内验证、CF DNS + 面板库同步 | `python3` `paramiko` `pymysql` `oci` | `node_auto_swap.py` |
+| [cert-renew-cronfix](skills/cert-renew-cronfix/SKILL.md) | 1.0.0 | 批量修复 acme.sh 证书续期失效：cron HOME 为空根因、SSH 批量诊断续期验证 | `python3` `paramiko` | `batch_fix.py` |
 
 机器可读索引在 [skills.json](skills.json)（含全部触发词），脚本要按名称检索技能时读它。
 
@@ -154,6 +155,7 @@ head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/descr
 | 镜像同时推 GHCR / Docker Hub / 阿里云 ACR、ACR 登录或 provenance 报错 | `container-registry-publish` | ~~gha-docker-deploy~~（那管 workflow 编排与部署） |
 | 打 ARM64/AMD64 的 FPK、推 Release、装到飞牛 | `fnos-fpk-release` | ~~fnos-nas-docker~~（那管 Docker 本身起不来） |
 | 节点在国内访问不了、要自动换 IP/端口 | `oci-node-autoswap` | ~~youtube-warp-unblock~~（那是客户端出口被风控，不是节点被封） |
+| 证书过期、写了 crontab 续期却没生效 | `cert-renew-cronfix` | —（先用只读脚本诊断 cron HOME，别直接改脚本） |
 
 两个 GitHub Actions 技能最容易选错，记一句：**`gha-selfhosted-fleet` 管「机器进得来」，`gha-docker-deploy` 管「流水线跑得通」**。两台以上机器 + 一次推多台，是前者；单项目构建推镜像再部署一台，是后者。
 
@@ -437,6 +439,18 @@ cd <workdir> && export PYTHONPATH=<workdir>/pylibs && python3 node_auto_swap.py 
 
 细节见 [references/pitfalls.md](skills/oci-node-autoswap/references/pitfalls.md)。
 
+### 18. cert-renew-cronfix — 批量修 acme.sh 续期失效
+
+```bash
+python3 $SKILLS/cert-renew-cronfix/scripts/check_host.py --hosts hosts.txt --user root --password 'PASSWORD'
+python3 $SKILLS/cert-renew-cronfix/scripts/batch_fix.py --hosts hosts.txt --user root --password 'PASSWORD' \
+  --workers 8 --out fix_report.json
+```
+
+**必须知道的坑**：cron 环境 HOME 为空会让脚本里的 `~/.acme.sh` 展开成 `/.acme.sh`，交互式执行成功、cron 却静默失败。修复版脚本必须 `export HOME=/root`、全绝对路径、`trap cleanup EXIT` 恢复 nginx；standalone 验证要先停 nginx 独占 80 端口。先用只读诊断脚本确认根因，再批量改。
+
+细节见 [references/root_cause.md](skills/cert-renew-cronfix/references/root_cause.md)。
+
 ---
 
 ## 六、依赖与凭据速查
@@ -459,6 +473,7 @@ cd <workdir> && export PYTHONPATH=<workdir>/pylibs && python3 node_auto_swap.py 
 | `docker` + buildx + `gh` CLI | container-registry-publish | 三个 registry 的 secrets |
 | `tar` + `gh` CLI + 飞牛 NAS | fnos-fpk-release | `appcenter-cli install-fpk ... -v 1` |
 | `python3` + `paramiko` + `pymysql` + `oci` SDK | oci-node-autoswap | 探测节点 `pip --target=<workdir>/pylibs`；`config.json` 权限 600 |
+| `python3` + `paramiko` | cert-renew-cronfix | `pip install paramiko`；SSH 密码只走命令行参数 |
 
 **凭据规则（全仓库统一）**：密码只走命令行参数或环境变量（`MEOW_SSH_PASS` / `GH_TOKEN` / `SSPANEL_*`），文件权限 600，**绝不写进 SKILL.md、日志或 git**。`config.json`、`.env` 都已在 `.gitignore` 里。
 
@@ -523,7 +538,8 @@ skills-hub/
 │   ├── service-autostart/         # 开机自启服务（nssm / systemd）
 │   ├── container-registry-publish/ # 多架构镜像推三 registry
 │   ├── fnos-fpk-release/          # 飞牛 FPK 打包与 Release
-│   └── oci-node-autoswap/         # 节点被封自动换 IP/端口
+│   ├── oci-node-autoswap/         # 节点被封自动换 IP/端口
+│   └── cert-renew-cronfix/        # acme.sh 续期 cron 失效批量修复
 ├── scripts/
 │   └── install.sh              # 安装 / 软链 / 列表 / 覆盖
 └── README.md

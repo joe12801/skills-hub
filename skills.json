@@ -477,6 +477,34 @@
         "dns",
         "blocked"
       ]
+    },
+    {
+      "name": "cert-renew-cronfix",
+      "version": "1.0.0",
+      "path": "skills/cert-renew-cronfix",
+      "summary": "批量诊断并修复 Linux 服务器上 acme.sh/Let's Encrypt 证书自动续期失效：cron 环境 HOME 为空导致 ~/.acme.sh 展开成 /.acme.sh，交互式执行成功但 cron 静默失败。只读诊断、备份后替换健壮脚本（绝对路径 + export HOME + trap 恢复 nginx）、后台触发续期并验证。",
+      "triggers": [
+        "证书过期",
+        "certificate has expired",
+        "acme.sh 没有更新",
+        "cron 续期没效果",
+        "批量修复证书",
+        "我写了脚本更新证书但没效果",
+        "批量修 crt"
+      ],
+      "requires": [
+        "python3",
+        "paramiko"
+      ],
+      "entry": "scripts/batch_fix.py",
+      "tags": [
+        "certificate",
+        "acme",
+        "cron",
+        "renew",
+        "batch",
+        "linux"
+      ]
     }
   ]
 }
