@@ -83,6 +83,7 @@ Skill 内文件：
 - `references/fleet_multi_node.md` — **全量多节点部署 + 异常跳过/冷却 + 初次接入校准（必读）**
 - `references/boot_volume_reinstall.md` — **节点重装系统：替换启动卷、同发行版/同架构限制、SSH 登录坑（重装时用）**
 - `references/inject_class_into_fatjar.md` — **把新功能真正集成进官方面板 JAR：无源码时单独编译 class 注入 fat jar（面板升级会覆盖，需重注）**
+- `references/frontend_entry_injection.md` — **把入口做进面板前端：Vite chunk 挖菜单注入点、原生 DOM 弹窗、缓存换名、JAR 写回坑、puppeteer 验证（用户要「网页上能点到」时用）**
 
 ## 选哪种模式
 
@@ -91,7 +92,7 @@ Skill 内文件：
 | 单个 / 少量节点，配置简单 | `node_auto_swap.py`（下方单节点流程） |
 | 几十上百个节点统一探测调度、部分有 OCI 凭证部分没有 | `fleet_auto_swap.py`（见 `references/fleet_multi_node.md`） |
 | 节点系统损坏 / 恢复干净系统 / 换官方镜像（重装） | `oci_reinstall.py`（见 `references/boot_volume_reinstall.md`） |
-| 要把功能真正做进官方面板（网页能点），官方仓库无源码 | 单独编译 class 注入 JAR（见 `references/inject_class_into_fatjar.md`） |
+| 要把功能真正做进官方面板（网页能点），官方仓库无源码 | 后端注入 class（`inject_class_into_fatjar.md`）+ 前端注入入口（`frontend_entry_injection.md`） |
 
 全量模式额外要点：一台国内探测节点统一 cron；无凭证节点 SSH 可达换端口、否则标注人工；**搞不定就跳过并冷却**，不让少数失败节点霸占每轮名额；初次接入务必从面板库回填 IP/端口并校准真实端口。
 
