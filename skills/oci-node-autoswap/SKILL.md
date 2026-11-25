@@ -1,6 +1,6 @@
 ---
 name: oci-node-autoswap
-description: 为 Oracle Cloud(OCI) 代理节点搭建"被国内封锁时自动更换 IP 和端口"的完整系统。当节点从国内访问不了、需要自动换 IP 换端口、或要把换 IP 换成可复用自动化时使用。核心策略：端口优先(+1递增)→端口用尽才换IP→换IP后从国内验证新IP是否也被封→切换后同步面板数据库(node表 offset_port_user/node_ip)与 Cloudflare A 记录。部署在国内探测节点(如飞牛NAS/国内云主机)上用 cron 定时探测。触发词: 节点被封自动换IP、被封换端口、自动换IP端口、节点不通自动切换、OCI换IP自动化、Cloudflare A记录自动更新、端口累加、代理端口被封、国内访问不了自动换。
+description: 为 Oracle Cloud(OCI) 代理节点搭建"被国内封锁时自动更换 IP 和端口"的完整系统，支持单节点与全量多节点(几十上百个)统一调度；另含节点重装系统(替换启动卷)工具。当节点从国内访问不了、需要自动换 IP 换端口、批量检测所有服务器是否被封、节点系统损坏要重装/恢复干净系统/换官方镜像、或要把换 IP 换成可复用自动化时使用。核心策略：端口优先(+1递增)→端口用尽/整机被封才换IP→换IP后从国内验证新IP是否也被封→切换后同步面板数据库(node表 offset_port_user/node_ip)与 Cloudflare A 记录→搞不定就跳过并冷却(异常隔离)。重装系统用 OCI 原生 Replace Boot Volume(UpdateInstance)，实例 OCID/IP 不变但配置清空，只支持 Linux 同发行版同架构。部署在国内探测节点(如飞牛NAS/国内云主机)上用 cron 定时探测。触发词: 节点被封自动换IP、被封换端口、自动换IP端口、节点不通自动切换、所有服务器定时检测、批量换IP端口、OCI换IP自动化、Cloudflare A记录自动更新、端口累加、代理端口被封、国内访问不了自动换、节点重装系统、换启动卷、OCI重装、恢复干净系统。
 agent_created: true
 ---
 
@@ -17,6 +17,17 @@ agent_created: true
 - 节点端口被封但 IP 还活着，希望**先换端口**、端口全被封才换 IP
 - 换 IP 后需要**验证新 IP 是否也被封**（避免换到同样被封的 IP）
 - 需要 Cloudflare A 记录 + 面板数据库 node 表随切换自动更新
+- 节点系统损坏、想恢复干净系统、升级发行版内镜像 → 用重装工具（`scripts/oci_reinstall.py`，见 `references/boot_volume_reinstall.md`）
+
+## 三种操作的分工（务必先分清）
+
+| 用户诉求 | 用哪个 | 影响 |
+|---|---|---|
+| 节点被封，国内访问不了 | `fleet_auto_swap.py` / `node_auto_swap.py` | 换端口/换 IP，配置保留 |
+| 改公网 IP 但保留系统 | 换 IP 逻辑（同上） | IP 变，DNS/DB 同步 |
+| 系统损坏/想重装/恢复干净系统 | `oci_reinstall.py`（替换启动卷） | 配置全清空，IP/OCID 不变，DNS/DB 不用动 |
+
+**重装不是被封的解法**：被封是网络层问题，重装救不了；重装是系统层问题（损坏/脏了/升级镜像）。
 
 ## 核心策略（务必理解）
 
@@ -36,6 +47,12 @@ agent_created: true
                   全被封 → 停止并告警人工介入
 
   ★ 每次切换成功后：同步面板数据库 node 表的 offset_port_user + node_ip
+
+  ◆ 搞不定就跳过（全量版特有，务必保留）：
+     单节点异常隔离 → 只跳过该节点不影响整轮
+     失败冷却 → 新IP仍不通冷却3轮；无凭证/连续5次失败长期跳过
+     优先折腾少的 → 反复失败的排队尾，名额让给没试过的
+     恢复可达 → 自动清失败计数/冷却/异常标记
 ```
 
 **判定防误判**：连续 `fail_threshold` 次（默认 3 次，cron 每 5 分钟 ≈ 15 分钟）探测失败才触发。
@@ -58,11 +75,25 @@ Skill 内文件：
 - `scripts/deploy_remote.py` — 部署脚本+config+密钥到探测节点
 - `scripts/setup_probe.py` — 装依赖 + 配 cron + 自检
 - `assets/config.example.json` — 配置模板（占位符）
+- `scripts/fleet_auto_swap.py` — **全量多节点调度器**（一台探测节点管所有节点，本次生产 133 个）
+- `assets/config.example.json` — 单节点配置模板（占位符）
 - `references/oci_ip_change.md` — OCI 换 IP 原理与配额坑
 - `references/dns_db_sync.md` — Cloudflare + 面板库同步细节
 - `references/pitfalls.md` — 环境踩坑全集（必读）
+- `references/fleet_multi_node.md` — **全量多节点部署 + 异常跳过/冷却 + 初次接入校准（必读）**
+- `references/boot_volume_reinstall.md` — **节点重装系统：替换启动卷、同发行版/同架构限制、SSH 登录坑（重装时用）**
 
-## 完整部署流程
+## 选哪种模式
+
+| 场景 | 用哪个 |
+|---|---|
+| 单个 / 少量节点，配置简单 | `node_auto_swap.py`（下方单节点流程） |
+| 几十上百个节点统一探测调度、部分有 OCI 凭证部分没有 | `fleet_auto_swap.py`（见 `references/fleet_multi_node.md`） |
+| 节点系统损坏 / 恢复干净系统 / 换官方镜像（重装） | `oci_reinstall.py`（见 `references/boot_volume_reinstall.md`） |
+
+全量模式额外要点：一台国内探测节点统一 cron；无凭证节点 SSH 可达换端口、否则标注人工；**搞不定就跳过并冷却**，不让少数失败节点霸占每轮名额；初次接入务必从面板库回填 IP/端口并校准真实端口。
+
+## 完整部署流程（单节点）
 
 ### 前置：确认三样东西
 1. **一台国内探测节点**：出口 IP 必须是国内（先验证：`curl https://api.ipify.org` 看归属地），24h 在线、有 cron、能跑 Python3。飞牛 NAS 可用 SSH 连入。
@@ -126,9 +157,11 @@ python3 node_auto_swap.py port        # 真实+1，验证 nginx/state/DB 三处�
 
 ## 安全提醒
 
-- config.json 含 Cloudflare token、SSH 密码、OCI 凭证、DB 密码，部署后 `chmod 600`，绝不外传/提交到公开仓库。
+- config.json / fleet_config.json 含 Cloudflare token、SSH 密码、OCI 凭证、DB 密码，部署后 `chmod 600`，绝不外传/提交到公开仓库。
+- **打包源码分发前必须脱敏**：把 token/密码/OCID/域名/IP 替换为 `YOUR_*` 占位符，PEM 私钥不进包；打完包做一次敏感串自检（见源码包 `pack_source_zip.py` 的思路，该脚本自身不要进包）。
 - GitHub Token / 各类 API token 若在对话中明文出现，提醒用户事后轮换。
 - 换 IP/端口期间节点短暂中断（约 10-20 秒）；`fail_threshold` 越大越防误判但响应越慢。
+- GitHub Actions 托管 runner 在境外，无法从国内判定封锁，不要用它做探测；如需 Web 界面管理，用装在国内节点的 self-hosted runner（代价是把各类凭据放进 GitHub Secrets）。
 
 ## 快速排障
 

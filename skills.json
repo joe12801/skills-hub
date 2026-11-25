@@ -449,9 +449,9 @@
     },
     {
       "name": "oci-node-autoswap",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "path": "skills/oci-node-autoswap",
-      "summary": "为 OCI 代理节点搭建被国内封锁时的自动容灾：国内探测节点定时探测，连续失败先换端口（+1 递增）、端口池用尽才换 OCI 弹性公网 IP；新 IP 再从国内验证，成功后同步 Cloudflare A 记录与面板数据库 node 表的 offset_port_user/node_ip。",
+      "summary": "为 OCI 代理节点搭建被国内封锁时的自动容灾：国内探测节点定时探测，连续失败先换端口（+1 递增）、端口池用尽才换 OCI 弹性公网 IP；新 IP 再从国内验证，成功后同步 Cloudflare A 记录与面板数据库 node 表。支持单节点与全量多节点（几十上百个）统一调度、异常跳过/冷却；另含节点重装系统（替换启动卷）工具。",
       "triggers": [
         "节点被封自动换IP",
         "国内访问不了自动换端口",
@@ -459,7 +459,13 @@
         "端口累加 被封换端口",
         "Cloudflare A记录自动更新",
         "节点不通自动切换",
-        "自动换IP端口"
+        "自动换IP端口",
+        "所有服务器定时检测",
+        "批量换IP端口",
+        "节点重装系统",
+        "换启动卷",
+        "OCI重装",
+        "恢复干净系统"
       ],
       "requires": [
         "python3",
@@ -475,7 +481,11 @@
         "autoswap",
         "cloudflare",
         "dns",
-        "blocked"
+        "blocked",
+        "fleet",
+        "reinstall",
+        "multi-node",
+        "cooldown"
       ]
     },
     {
