@@ -102,7 +102,13 @@ rm -f /vol1/tmp/x.tar.gz        # 两侧都清，别留几十上百 MB 垃圾
 | 改 `.env` 无效 | 用了 `restart` 而非 `up -d` | `up -d` 会重读 `.env` |
 | 磁盘持续增长 | 缓存放根分区 | 改 `MEOW_DATA_DIR` 到大盘并迁数据 |
 | 汽水搜索空 | `QISHUI_ENABLED=0`，或没带 `--profile qishui` | 两者都要开 |
+| 有些歌首次播放等 15~20s | 未缓存，正在整首转码 | 跑 `scripts/warm-playlist.sh` 提前转好 |
+| 点歌放成同名不同人的曲 | GDStudio 歌手匹配过松（2026-11-25 前） | 升级镜像；应急说「油管+歌名」强制走 mp3api |
+| 说了「油管xx」仍放旧版本 | 缓存不是 mp3api 来的 | 新版会按 `meta.json` 的 `src` 自动重建；旧版先删缓存目录 |
+| 换了镜像行为没变 | `docker load` 名字不符 / 容器没重建 | `docker inspect --format '{{.Created}}'` 对时间，再 `up -d` |
 
 ## 参考
 - `references/hosts.md` — 已知主机拓扑、目录差异、镜像源实测
 - `scripts/rsh.py` — 远程执行/传输脚本
+- `scripts/warm-playlist.sh` — 歌单预热：把未缓存的歌提前转码，播放时 0.05s 命中。
+  自动读 `devices.json` 取设备 token（游客每日仅 20 首，会 429），串行执行不抢占播放。

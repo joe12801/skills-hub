@@ -129,7 +129,11 @@ def main():
         else:
             if len(args.paths) != 2:
                 sys.exit("%s needs two paths" % args.action)
-            code = transfer(client, args.paths[0], args.paths[1], args.action == "put")
+            if args.action == "get":
+                # get 的用法是 <remote> <local>，而 transfer() 的签名是 (local, remote)
+                code = transfer(client, args.paths[1], args.paths[0], False)
+            else:
+                code = transfer(client, args.paths[0], args.paths[1], True)
     finally:
         client.close()
     sys.exit(code)
