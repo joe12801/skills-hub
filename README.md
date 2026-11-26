@@ -1,14 +1,14 @@
 # skills-hub
 
-把真实跑通过的工作流固化成 AI 能直接执行的技能。**18 个技能，装上就能用，不用先读代码。**
+把真实跑通过的工作流固化成 AI 能直接执行的技能。**19 个技能，装上就能用，不用先读代码。**
 
 新人只要走完下面四步，五分钟内就能让技能跑起来：**装 → 认 → 挑 → 开**。
 
 ```
-本仓库 18 个技能
+本仓库 19 个技能
 ├── 账号与资源    sspanel-purchase · lovebits-netdisk
 ├── 小智音乐服务  meowmusic-deploy · meowmusic-ops · meowmusic-firmware · meowmusic-playback-triage
-├── 基础设施      windows-remote-ops · fnos-nas-docker · service-autostart · cert-renew-cronfix
+├── 基础设施      windows-remote-ops · fnos-nas-docker · service-autostart · cert-renew-cronfix · workbuddy-linux-headless
 ├── 流水线与接口  gha-selfhosted-fleet · gha-docker-deploy · web-api-error-contract
 ├── 工程与发布    github-opensource-launch · youtube-warp-unblock · container-registry-publish · fnos-fpk-release
 └── 网络与节点    oci-node-autoswap
@@ -29,7 +29,7 @@ skills/<技能名>/
 
 装到技能目录后，AI 会根据你说的话自动判断该不该加载它——**你不需要记命令，说出你的意图就行**。但每个技能也都能脱离 AI 单独用，`scripts/` 里的脚本都是普通 shell / Python / PowerShell。
 
-十八个技能的 `SKILL.md` 都遵守同一条底线：**开头写「何时使用 / 不适用」，正文列「铁律」，每条铁律后面跟着一次真实踩过的坑。** 所以照着做，等于跳过了我们踩过的所有弯路。
+十九个技能的 `SKILL.md` 都遵守同一条底线：**开头写「何时使用 / 不适用」，正文列「铁律」，每条铁律后面跟着一次真实踩过的坑。** 所以照着做，等于跳过了我们踩过的所有弯路。
 
 ---
 
@@ -105,7 +105,7 @@ head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/descr
 
 ---
 
-## 三、十八个技能全景
+## 三、十九个技能全景
 
 | 技能 | 版本 | 一句话 | 依赖 | 入口 |
 |---|---|---|---|---|
@@ -127,6 +127,7 @@ head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/descr
 | [fnos-fpk-release](skills/fnos-fpk-release/SKILL.md) | 1.0.0 | 飞牛 FPK 打包发布：三架构、checksum、端口冲突重打包、安装验证 | `bash` `tar` `gh` | `check-fpk.sh` |
 | [oci-node-autoswap](skills/oci-node-autoswap/SKILL.md) | 1.0.0 | 节点被国内封锁自动换 IP/端口：端口优先递增、用尽才换 IP、新 IP 国内验证、CF DNS + 面板库同步 | `python3` `paramiko` `pymysql` `oci` | `node_auto_swap.py` |
 | [cert-renew-cronfix](skills/cert-renew-cronfix/SKILL.md) | 1.0.0 | 批量修复 acme.sh 证书续期失效：cron HOME 为空根因、SSH 批量诊断续期验证 | `python3` `paramiko` | `batch_fix.py` |
+| [workbuddy-linux-headless](skills/workbuddy-linux-headless/SKILL.md) | 1.0.0 | 无桌面服务器装 WorkBuddy：Xvfb + x11vnc 远程桌面、systemd 常驻、截屏验收 | `python3` `paramiko` `Xvfb` `x11vnc` | `install-workbuddy-headless.sh` |
 
 机器可读索引在 [skills.json](skills.json)（含全部触发词），脚本要按名称检索技能时读它。
 
@@ -156,6 +157,7 @@ head -3 ~/.workbuddy/skills/windows-remote-ops/SKILL.md   # 能看到 name/descr
 | 打 ARM64/AMD64 的 FPK、推 Release、装到飞牛 | `fnos-fpk-release` | ~~fnos-nas-docker~~（那管 Docker 本身起不来） |
 | 节点在国内访问不了、要自动换 IP/端口 | `oci-node-autoswap` | ~~youtube-warp-unblock~~（那是客户端出口被风控，不是节点被封） |
 | 证书过期、写了 crontab 续期却没生效 | `cert-renew-cronfix` | —（先用只读脚本诊断 cron HOME，别直接改脚本） |
+| 给无桌面的 Linux 服务器装 WorkBuddy / 要图形界面 | `workbuddy-linux-headless` | ~~service-autostart~~（那管进程自启，不管有没有 X） |
 
 两个 GitHub Actions 技能最容易选错，记一句：**`gha-selfhosted-fleet` 管「机器进得来」，`gha-docker-deploy` 管「流水线跑得通」**。两台以上机器 + 一次推多台，是前者；单项目构建推镜像再部署一台，是后者。
 
@@ -451,6 +453,27 @@ python3 $SKILLS/cert-renew-cronfix/scripts/batch_fix.py --hosts hosts.txt --user
 
 细节见 [references/root_cause.md](skills/cert-renew-cronfix/references/root_cause.md)。
 
+### 19. workbuddy-linux-headless — 无桌面服务器上把 WorkBuddy 跑起来
+
+```bash
+# 目标机（root）执行：装 WorkBuddy + 虚拟屏 + VNC，装完自动截屏验收
+bash $SKILLS/workbuddy-linux-headless/scripts/install-workbuddy-headless.sh \
+  --desktop-user joe1280 --vnc-pass ab870361 --geometry 1600x900
+
+# 本机：密码 SSH 远程执行 / 传文件 / 轮询日志（Windows 下先 export MSYS2_ARG_CONV_EXCL='*'）
+python $SKILLS/workbuddy-linux-headless/scripts/remote.py run <ip>:2222 joe1280 'PASSWORD' "uname -a" --sudo
+```
+
+装完建隧道即可用 VNC 客户端连 `127.0.0.1:5900`：
+
+```bash
+ssh -p <SSH端口> -L 5900:127.0.0.1:5900 joe1280@<服务器地址>
+```
+
+**必须知道的坑**：Xvfb 带 GLX 会在普通用户下段错误（`failed to open /dev/dri/card0` → 段错误），必须 `-extension GLX`；WorkBuddy 必须加 `--no-sandbox --disable-gpu-sandbox`，否则 GPU 进程 `error_code=1002` 直接 FATAL，表现是「窗口存在但全黑、进程秒退」。验收别看 `systemctl is-active`，看截屏颜色数：`2` = 黑屏，正常登录页约 2380 色 / 68KB。低配 NAS 首启要 60~90 秒，必须轮询等待，固定 sleep 30 秒会误判失败。
+
+细节见 [references/troubleshooting.md](skills/workbuddy-linux-headless/references/troubleshooting.md)。
+
 ---
 
 ## 六、依赖与凭据速查
@@ -459,7 +482,8 @@ python3 $SKILLS/cert-renew-cronfix/scripts/batch_fix.py --hosts hosts.txt --user
 |---|---|---|
 | `bash` + `git` | 全部 | 系统自带（Windows 用 Git Bash） |
 | `python3` + `requests` | sspanel、lovebits | `pip install requests` |
-| `python3` + `paramiko` | meowmusic-ops | `pip install paramiko` |
+| `python3` + `paramiko` | meowmusic-ops、workbuddy-linux-headless | `pip install paramiko` |
+| `Xvfb` + `x11vnc` + `openbox` | workbuddy-linux-headless | 安装脚本自动 `apt-get install`；仅无桌面服务器需要 |
 | `docker` + `compose` | meowmusic 三件套、gha 两个、fnos | 见 `fnos-nas-docker` |
 | `curl` + `ffprobe` | meowmusic-deploy、triage | `ffprobe` 属 ffmpeg 包 |
 | PowerShell 5.1 | windows-remote-ops、meowmusic-firmware | Windows 自带 |
@@ -539,7 +563,8 @@ skills-hub/
 │   ├── container-registry-publish/ # 多架构镜像推三 registry
 │   ├── fnos-fpk-release/          # 飞牛 FPK 打包与 Release
 │   ├── oci-node-autoswap/         # 节点被封自动换 IP/端口
-│   └── cert-renew-cronfix/        # acme.sh 续期 cron 失效批量修复
+│   ├── cert-renew-cronfix/        # acme.sh 续期 cron 失效批量修复
+│   └── workbuddy-linux-headless/  # 无桌面服务器装 WorkBuddy + VNC
 ├── scripts/
 │   └── install.sh              # 安装 / 软链 / 列表 / 覆盖
 └── README.md
