@@ -519,6 +519,41 @@
         "batch",
         "linux"
       ]
+    },
+    {
+      "name": "workbuddy-linux-headless",
+      "version": "1.0.0",
+      "path": "skills/workbuddy-linux-headless",
+      "summary": "无桌面 Linux 服务器（headless VPS / NAS / ARM 小主机）上安装 WorkBuddy 桌面版：Xvfb + openbox + x11vnc 提供远程图形界面，systemd 常驻开机自启，截屏颜色数验收，附黑屏/段错误/GPU 沙箱失败全套排障。",
+      "triggers": [
+        "给服务器装 WorkBuddy",
+        "装 workbuddy-linux",
+        "无桌面的机器要图形界面",
+        "在 Linux 服务器上用 WorkBuddy",
+        "Missing X server or $DISPLAY",
+        "WorkBuddy 窗口全黑",
+        "GPU process isn't usable",
+        "Xvfb 段错误",
+        "VNC 连不上这台服务器",
+        "headless 机器跑桌面应用"
+      ],
+      "requires": [
+        "python3",
+        "paramiko",
+        "xvfb",
+        "x11vnc",
+        "openbox"
+      ],
+      "entry": "scripts/install-workbuddy-headless.sh",
+      "tags": [
+        "workbuddy",
+        "linux",
+        "headless",
+        "xvfb",
+        "vnc",
+        "deploy",
+        "nas"
+      ]
     }
   ]
 }
