@@ -155,13 +155,19 @@ systemctl enable workbuddy-vnc.service >/dev/null
 systemctl restart workbuddy-vnc.service
 
 log "6. 验证"
+# 先等 x11vnc 把端口挂上（Xvfb 要 3 秒、openbox 2 秒，重启后立刻查必然查不到）
+LISTENING=0
+for i in $(seq 1 10); do
+  sleep 5
+  LISTENING=$(ss -lnt 2>/dev/null | grep -c ":$VNC_PORT" || true)
+  [ "${LISTENING:-0}" -gt 0 ] && break
+done
 systemctl is-active workbuddy-vnc.service || die "服务未启动，查看 journalctl -u workbuddy-vnc -n 50"
 # 注意：不要用 `ss | grep -q`，pipefail 下 grep 提前退出会让 ss 吃 SIGPIPE，误判成"未监听"
-LISTENING=$(ss -lnt 2>/dev/null | grep -c ":$VNC_PORT" || true)
 [ "${LISTENING:-0}" -gt 0 ] || die "x11vnc 未监听 $VNC_PORT（看 journalctl -u workbuddy-vnc -n 50，常见是残留进程或 X 起不来）"
 
 # WorkBuddy 首次启动很慢（低配 NAS/ARM 上可能 60~90 秒），必须轮询等它渲染出来，
-# 不能用固定 sleep 30 就判定失败——单看颜色数=2 会误报。
+# 不能用固定 sleep 30 就判定失败。阈值取 100：黑屏=1~2 色，加载中几十色，登录页约 2380 色。
 CHECK=/tmp/workbuddy-check.png
 RENDERED=0
 for i in $(seq 1 12); do
@@ -170,16 +176,16 @@ for i in $(seq 1 12); do
        import -window root "$CHECK" 2>/dev/null; then
     COLORS=$(identify -format "%k" "$CHECK" 2>/dev/null || echo 0)
     echo "  ${i}0s：截屏颜色数 $COLORS"
-    if [ "${COLORS:-0}" -gt 2 ]; then RENDERED=1; break; fi
+    if [ "${COLORS:-0}" -gt 100 ]; then RENDERED=1; break; fi
   else
     echo "  ${i}0s：X 服务器还取不到画面"
   fi
 done
 
 if [ "$RENDERED" -eq 1 ]; then
-  echo "界面已渲染，截图：$CHECK"
+  echo "界面已渲染（颜色数 ${COLORS}），截图：$CHECK"
 else
-  echo "警告：120 秒内未见渲染，检查 $DUSER_HOME/.vnc/workbuddy.log 里的 GPU/sandbox 报错"
+  echo "警告：120 秒内界面仍未完整渲染（最后颜色数 ${COLORS:-0}），检查 $DUSER_HOME/.vnc/workbuddy.log"
 fi
 
 echo
