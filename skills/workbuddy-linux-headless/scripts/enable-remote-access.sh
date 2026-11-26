@@ -1,0 +1,1 @@
+C:/Users/Administrator/.workbuddy/skills/workbuddy-linux-headless/scripts/enable-remote-access.sh
