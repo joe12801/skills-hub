@@ -1,28 +1,47 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把 skills-hub 里的技能打成可上传的 .skill 包（zip 格式）。
+"""把技能打成 WorkBuddy 可直接上传的 .zip 包。
 
 用法:
     python scripts/pack_skill.py oci-tenant-lookup
-    python scripts/pack_skill.py oci-tenant-lookup --out dist/
     python scripts/pack_skill.py --all
+    python scripts/pack_skill.py --all --out dist/
 
-打包前会做强校验，任何一项不过直接退出（不带病出包）：
+为什么是 .zip 而不是 .skill
+---------------------------
+直接从 WorkBuddy 客户端 (app.asar) 的导入实现里读到的硬约束：
+
+    if (!u.toLowerCase().endsWith(`.zip`)) {
+        error = "仅支持 .zip 文件或文件夹"
+    }
+
+上传入口只收 .zip（或整个文件夹），`.skill` 会被前端直接拒掉，连请求都发不出去。
+所以本脚本输出 `.zip`。
+
+同时对齐的其它校验（来自客户端 assertSkillUploadFrontmatterValid /
+SkillUploadZipPolicyError）：
+
+  - 必须能找到一个 SKILL.md（路径匹配 /(^|\\/)SKILL\\.md$/i，大小写不敏感）
+  - frontmatter 用 yaml.parseDocument 严格解析，值里有半角 ": " 而没加引号会抛
+    SkillMdFrontmatterError（"请用英文双引号包裹整个值"）
+  - 平台只从**顶层**取 name / description / description_zh / description_en，
+    放进 metadata 里读不到 → 本脚本强制这些字段在顶层
+  - 包 ≤ 50MB、条目 ≤ 500、单条目解压 ≤ 20MB、总解压 ≤ 20MB、压缩比 ≤ 1200
+
+打包前还会做安全校验，任何一项不过直接退出（不带病出包）：
   1. 必须有 SKILL.md，frontmatter 带 name 与 description；
   2. name 必须与目录名一致（WorkBuddy 靠目录名定位技能）；
   3. 不能出现 assets/config.json（真实凭据，只提交 example）；
-  4. 不能出现敏感信息：token、密码、私有域名、可识别的公网 IP；
+  4. 不能出现敏感信息：token、密码、私钥、云厂商 AccessKey；
   5. 不能出现硬编码的本机绝对路径（C:/Users/xxx、/home/xxx）；
   6. python 文件必须能通过语法编译。
 
 退出码: 0=成功 1=校验失败 2=参数错误
 """
 import argparse
-import json
 import os
 import re
 import sys
-import time
 import zipfile
 
 try:
@@ -33,6 +52,20 @@ except ImportError:  # pragma: no cover
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 SKILLS_DIR = os.path.join(REPO, 'skills')
+
+# 客户端 SkillUploadZipPolicyError 的限值，照抄
+MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
+MAX_ENTRIES = 500
+MAX_ENTRY_BYTES = 20 * 1024 * 1024
+MAX_TOTAL_BYTES = 20 * 1024 * 1024
+MAX_COMPRESSION_RATIO = 1200
+COMPRESSION_RATIO_MIN_BYTES = 1024 * 1024
+
+# 平台前端用的 frontmatter 正则（Q_ 与 yPe 一致）
+FM_RE = re.compile(r'^---\s*\r?\n([\s\S]*?)\r?\n---\s*(?:\r?\n|$)')
+
+# 平台只从顶层读这几个字段（pickDescription 的实现）
+TOP_LEVEL_READ_FIELDS = ('name', 'description', 'description_zh', 'description_en')
 
 # 敏感信息模式：命中即拒绝打包（宁严不松）
 SECRET_PATTERNS = [
@@ -51,33 +84,24 @@ LOCAL_PATH_PATTERNS = [
 ]
 # 代码文件（不可移植，直接失败）与文档（举例说明，只警告）分开判定
 CODE_EXT = {'.py', '.sh', '.js', '.ts', '.json', '.yaml', '.yml'}
-DOC_EXT = {'.md', '.txt'}
 
 TEXT_EXT = {'.md', '.py', '.sh', '.json', '.txt', '.yaml', '.yml', '.js', '.ts'}
 
 
-def die(msg, code=1):
-    print('✘ ' + msg, file=sys.stderr)
-    return code
-
-
 def read_frontmatter(path):
-    """用真实 YAML 解析 frontmatter。
+    """按平台同样的方式解析 frontmatter：先正则切块，再严格 YAML 解析。
 
-    早期版本用"逐行 partition(':')"的极简解析，会漏掉一个致命问题：
-    description 未加引号、正文里又出现半角 ": "（如"触发词: 查IP"）时，
-    标准 YAML 解析器直接报 mapping values are not allowed here，
-    而极简解析照样返回正常 dict —— 包能打出来，上传后卡片却是空的。
-    所以必须用 yaml.safe_load，与平台侧解析行为保持一致。
+    这里不能用"逐行 partition(':')"的宽松解析。平台用 yaml.parseDocument 严格解析，
+    description 未加引号而正文里出现半角 ": "（如"触发词: 查IP"）时会抛
+    SkillMdFrontmatterError，上传直接被判 invalid。打包器必须复现这个严格性，
+    否则会打出"本地看着没问题、上传必然失败"的包。
     """
     with open(path, encoding='utf-8') as fh:
         text = fh.read()
-    if not text.startswith('---'):
-        raise ValueError('SKILL.md 开头不是 ---（没有 frontmatter）')
-    end = text.find('\n---', 3)
-    if end < 0:
-        raise ValueError('frontmatter 缺少闭合的 ---')
-    meta = yaml.safe_load(text[3:end])
+    m = FM_RE.match(text)
+    if not m:
+        raise ValueError('SKILL.md 开头不是 --- 包裹的 frontmatter')
+    meta = yaml.safe_load(m.group(1))
     if not isinstance(meta, dict):
         raise ValueError('frontmatter 不是 YAML 字典')
     out = {}
@@ -93,11 +117,11 @@ def collect_files(skill_dir):
     """收集要打包的文件，跳过缓存与真实凭据。"""
     out = []
     for root, dirs, files in os.walk(skill_dir):
-        dirs[:] = [d for d in dirs if d not in ('__pycache__', '.git', 'node_modules')]
+        dirs[:] = [d for d in dirs if d not in ('__pycache__', '.git', 'node_modules', 'dist')]
         for f in files:
             full = os.path.join(root, f)
             rel = os.path.relpath(full, skill_dir).replace('\\', '/')
-            if f.endswith(('.pyc', '.pyo', '.log')):
+            if f.endswith(('.pyc', '.pyo', '.log', '.part')):
                 continue
             if rel == 'assets/config.json':
                 continue          # 真实凭据，绝不入包
@@ -121,9 +145,10 @@ def validate(skill_name):
         meta = read_frontmatter(skill_md)
     except Exception as e:
         hint = ''
-        if 'mapping values' in str(e):
-            hint = ('（最常见原因：description 等长字段没加引号，正文里又出现半角 ": "，'
-                    '比如"触发词: 查IP"，把整行用双引号包起来即可）')
+        if 'mapping values' in str(e) or 'expected' in str(e):
+            hint = ('（最常见原因：description 等长字段没加引号，值里又出现半角 ": "，'
+                    '比如"触发词: 查IP"。平台会报「请用英文双引号包裹整个值」，'
+                    '把整行值用双引号包起来即可）')
         return False, ['frontmatter 不是合法 YAML: %s%s' % (e, hint)], warns
 
     if not meta.get('name'):
@@ -135,19 +160,17 @@ def validate(skill_name):
     elif len(meta['description']) < 30:
         warns.append('description 偏短（%d 字），助手可能判断不准何时该用' % len(meta['description']))
 
-    # 展示用字段允许放顶层，也允许收在 metadata 下（两种写法平台都认）
-    md = meta.get('metadata') or {}
-    md = md if isinstance(md, dict) else {}
+    # 平台只读顶层，放 metadata 下等于没有 —— 这条必须硬拦
+    md = meta.get('metadata') if isinstance(meta.get('metadata'), dict) else {}
+    for field in ('description_zh', 'description_en'):
+        if not meta.get(field) and md.get(field):
+            errs.append('%s 放在了 metadata 下，平台只读顶层 → 会被忽略。移到顶层。' % field)
+    if not meta.get('description_zh'):
+        warns.append('缺顶层 description_zh（中文详情页简介，建议补）')
+    if not meta.get('description_en'):
+        warns.append('缺顶层 description_en（英文详情页简介，建议补）')
 
-    def pick(key):
-        return str(meta.get(key) or md.get(key) or '')
-
-    if not pick('display_name'):
-        warns.append('缺 display_name（技能市场卡片标题，建议补）')
-    if not pick('description_en'):
-        warns.append('缺 description_en（英文描述，市场列表英文环境会空着）')
-
-    # CRLF 会让 frontmatter 解析失败，必须 LF
+    # CRLF 会让 frontmatter 正则与实际不符，SKILL.md 必须 LF
     with open(skill_md, 'rb') as fh:
         raw = fh.read()
     if b'\r\n' in raw:
@@ -157,11 +180,20 @@ def validate(skill_name):
     if not files:
         errs.append('没有可打包的文件')
 
-    # 检查真实凭据残留
     if os.path.exists(os.path.join(skill_dir, 'assets', 'config.json')):
         warns.append('检测到 assets/config.json（真实凭据），已自动排除，不会打进包')
 
+    # SKILL.md 必须在包根或唯一一级目录下，否则平台找不到
+    if not any(rel == 'SKILL.md' for _, rel in files):
+        errs.append('SKILL.md 必须在技能目录根部')
+
+    total = 0
     for full, rel in files:
+        size = os.path.getsize(full)
+        total += size
+        if size > MAX_ENTRY_BYTES:
+            errs.append('%s 单文件 %.1fMB 超过平台 20MB 单条目上限' % (rel, size / 1048576))
+
         ext = os.path.splitext(rel)[1].lower()
         if ext not in TEXT_EXT:
             continue
@@ -193,6 +225,11 @@ def validate(skill_name):
             except SyntaxError as e:
                 errs.append('%s 语法错误 line %s: %s' % (rel, e.lineno, e.msg))
 
+    if len(files) > MAX_ENTRIES:
+        errs.append('文件数 %d 超过平台 500 条目上限' % len(files))
+    if total > MAX_TOTAL_BYTES:
+        errs.append('解压后总计 %.1fMB 超过平台 20MB 上限' % (total / 1048576))
+
     return (not errs), errs, warns
 
 
@@ -208,46 +245,34 @@ def pack(skill_name, out_dir):
 
     skill_dir = os.path.join(SKILLS_DIR, skill_name)
     os.makedirs(out_dir, exist_ok=True)
-    meta = read_frontmatter(os.path.join(skill_dir, 'SKILL.md'))
-    md = meta.get('metadata') or {}
-    md = md if isinstance(md, dict) else {}
-
-    def pick(key, default=''):
-        return str(meta.get(key) or md.get(key) or default)
-
-    version = pick('version', '1.0.0')
-
-    out_path = os.path.join(out_dir, '%s.skill' % skill_name)
     files = collect_files(skill_dir)
 
-    # 包内一律以 <skill-name>/ 为根，解压即得完整目录
-    manifest = {
-        'name': skill_name,
-        'displayName': pick('display_name', skill_name),
-        'version': version,
-        'description': pick('description'),
-        'descriptionEn': pick('description_en'),
-        'license': pick('license'),
-        'packedAt': int(time.time() * 1000),
-        'fileCount': len(files),
-    }
+    # 输出 .zip：客户端上传入口只认 .zip，写 .skill 会被前端直接拦
+    out_path = os.path.join(out_dir, '%s.zip' % skill_name)
 
+    # 包内以 <skill-name>/ 为根，解压即得完整目录
     with zipfile.ZipFile(out_path, 'w', zipfile.ZIP_DEFLATED) as zf:
         for full, rel in files:
             zf.write(full, '%s/%s' % (skill_name, rel))
-        zf.writestr('%s/_meta.json' % skill_name, json.dumps(manifest, ensure_ascii=False, indent=2))
 
     size = os.path.getsize(out_path)
+    total = sum(os.path.getsize(f) for f, _ in files)
+    ratio = total / max(1, size)
     print('✔ 打包完成: %s' % out_path)
-    print('  版本 %s | %d 个文件 | %.1f KB' % (version, len(files) + 1, size / 1024))
+    print('  %d 个文件 | 压缩 %.1f KB / 解压 %.1f KB | 压缩比 %.1f' %
+          (len(files), size / 1024, total / 1024, ratio))
     for _, rel in files:
         print('    ' + rel)
-    print('    _meta.json')
+
+    if ratio > MAX_COMPRESSION_RATIO and total >= COMPRESSION_RATIO_MIN_BYTES:
+        print('  ✘ 压缩比 %.0f 超过平台上限 %d，会被判 SKILL_PACKAGE_TOO_LARGE'
+              % (ratio, MAX_COMPRESSION_RATIO))
+        return 1
     return 0
 
 
 def main():
-    ap = argparse.ArgumentParser(description='把技能打成可上传的 .skill 包')
+    ap = argparse.ArgumentParser(description='把技能打成 WorkBuddy 可上传的 .zip 包')
     ap.add_argument('name', nargs='?', help='技能目录名')
     ap.add_argument('--all', action='store_true', help='打包全部技能')
     ap.add_argument('--out', default=os.path.join(REPO, 'dist'), help='输出目录（默认 dist/）')
@@ -255,7 +280,8 @@ def main():
 
     if args.all:
         names = sorted(d for d in os.listdir(SKILLS_DIR)
-                       if os.path.isdir(os.path.join(SKILLS_DIR, d)))
+                       if os.path.isdir(os.path.join(SKILLS_DIR, d))
+                       and not d.startswith(('.', 'dingtalk-', 'dist', 'tools')))
         failed = []
         for n in names:
             print('=' * 60)

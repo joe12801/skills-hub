@@ -19,23 +19,27 @@ cd skills-hub
 
 默认装到 `${CODEBUDDY_SKILLS_DIR:-$HOME/.codebuddy/skills}`，可用环境变量改。新技能通常需要重启会话后才会出现在可用技能列表里。
 
-## 打包成 .skill 上传
+## 打包成 .zip 上传
 
-想把技能分发给别人（或在 WorkBuddy 里上传安装），打成 `.skill` 包：
+想在 WorkBuddy 里「添加技能 > 上传技能」安装，**必须打成 `.zip`**。上传入口只接受 `.zip` 文件或整个文件夹，`.skill` 会被前端直接拒掉（报「仅支持 .zip 文件或文件夹」）。
 
 ```bash
-python3 scripts/pack_skill.py oci-tenant-lookup   # 打一个 → dist/oci-tenant-lookup.skill
+python3 scripts/pack_skill.py oci-tenant-lookup   # 打一个 → dist/oci-tenant-lookup.zip
 python3 scripts/pack_skill.py --all               # 全量打包
 python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 ```
 
-`.skill` 就是 zip（包内以 `<技能名>/` 为根，附一个 `_meta.json`），解压到技能目录即可用。
+包内以 `<技能名>/` 为根，直接拖进上传框即可，不用解压。zip 与 `.skill` 本质相同，区别只是扩展名和客户端是否放行——`.skill` 适合离线分发（解压到技能目录），`.zip` 适合上传安装。
 
-打包前会做强校验，**任一项不过直接拒绝出包**：
+打包前会按客户端真实规则做强校验，**任一项不过直接拒绝出包**：
 
 | 校验 | 说明 |
 |---|---|
-| frontmatter | 必须有 `name` 和 `description`，且 `name` 与目录名一致 |
+| 扩展名 | 上传必须是 `.zip`；`.skill` 客户端不收 |
+| frontmatter | 严格 YAML。必须有 `name` 和 `description`，`name` 与目录名一致；值里含半角 `: ` 必须加双引号，否则平台报「请用英文双引号包裹整个值」 |
+| 字段位置 | `name`/`description`/`description_zh`/`description_en` 必须在**顶层**，放 `metadata` 下平台读不到 |
+| 换行 | `SKILL.md` 必须 LF，CRLF 会导致解析失败 |
+| 体积 | ≤50MB、条目 ≤500、单条目解压 ≤20MB、总解压 ≤20MB、压缩比 ≤1200 |
 | 真实凭据 | `assets/config.json` 自动排除，不会入包 |
 | 敏感信息 | GitHub PAT、CF Token、私钥、OpenAI key 等命中即失败 |
 | 硬编码路径 | `C:/Users/xxx`、`/home/xxx` 这类本机路径会导致别人装上就跑不起来 |
