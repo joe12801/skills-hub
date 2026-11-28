@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 21,
+  "count": 22,
   "skills": [
     {
       "name": "cert-renew-cronfix",
@@ -168,6 +168,21 @@
         "scripts/node_auto_swap.py",
         "scripts/oci_reinstall.py",
         "scripts/setup_probe.py"
+      ]
+    },
+    {
+      "name": "oci-tenant-lookup",
+      "path": "skills/oci-tenant-lookup",
+      "description": "按 IP 反查 Oracle Cloud (OCI) 租户与实例。四层取证：前缀推断只缩小范围 → 本地实例快照 → 面板节点表 → worker 历史 dump → 最后用租户凭证实连 OCI API 比对 VNIC 定论，输出四级置信度。未命中时报告扫描覆盖度而非谎称不存在；缺 pem 标 MISSING_KEY 不静默跳过。附带批量反查生成 CSV，以及节点 TLS 证书 + Trojan 隧道 204 探活。触发词: IP 查租户、这个 IP 是谁的、反查租户、IP 归属、IP 对应哪个实例、IP 是不是易主了、节点 IP 溯源、批量核对 IP 归属。",
+      "entry": "skills/oci-tenant-lookup/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "assets/config.example.json",
+        "references/architecture.md",
+        "references/pitfalls.md",
+        "scripts/batch_lookup.py",
+        "scripts/ip_tenant_lookup.py",
+        "scripts/probe_node.py"
       ]
     },
     {

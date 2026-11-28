@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **21** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **22** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -67,6 +67,7 @@ cd skills-hub
 | 技能 | 说明 |
 |---|---|
 | [`oci-node-autoswap`](skills/oci-node-autoswap) | 为 Oracle Cloud(OCI) 代理节点搭建"被国内封锁时自动更换 IP 和端口"的完整系统，支持单节点与全量多节点(几十上百个)统一调度；另含节点重装系统(替换启动卷)工具。 |
+| [`oci-tenant-lookup`](skills/oci-tenant-lookup) | 按 IP 反查 Oracle Cloud(OCI) 租户与实例：四层取证（前缀推断 → 本地快照 → 面板节点表 → worker 历史 dump → OCI API 实连比对 VNIC），输出四级置信度。未命中必报扫描覆盖度，缺 pem 标 `MISSING_KEY` 不静默跳过。附批量反查出 CSV、节点 TLS 证书 + Trojan 隧道 204 探活。 |
 | [`youtube-warp-unblock`](skills/youtube-warp-unblock) | 诊断并解决 yt-dlp / YouTube 下载被风控拦截：区分「机房出口 IP 被拉黑」与「缺登录 cookie」两种根因，用 Cloudflare WARP 官方 SOCKS5 换出口，用 Cookie-Editor 导出 JSON 转 Netscape cookies.txt（绝不删浏览器 cookie、绝不用 cookies-from-browser），并给出「是否一定需要 COOKIE」的判断方法。 |
 
 ### 开发与发布
