@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **22** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **23** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -53,6 +53,7 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 |---|---|
 | [`quark-to-baidu`](skills/quark-to-baidu) | 把夸克网盘的资源搬运到百度网盘：整目录/单文件/分享链接三种来源，自动下载+上传，支持断点续跑、同名跳过、失败重试。 |
 | [`lovebits-netdisk`](skills/lovebits-netdisk) | 在 lovebits.uk（小小千）资源站登录、按片名搜索并提取百度网盘链接，再经百度网盘连接器转存到本人网盘、清洗文件名、生成手机可识别的分享短链。 |
+| [`seedhub-baidu`](skills/seedhub-baidu) | 按片名在 SeedHub（seedhub.cc）站内搜索，渲染 JS 标签页取出百度网盘分享，再用百度网盘连接器转存到当天日期目录（/YYYY/MM/DD）、生成永久分享短链。含 Cloudflare 挑战与隐藏标签页的取数坑。 |
 
 ### 飞牛 fnOS / NAS
 

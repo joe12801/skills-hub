@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 22,
+  "count": 23,
   "skills": [
     {
       "name": "cert-renew-cronfix",
@@ -201,6 +201,18 @@
         "scripts/quark_qr_login.py",
         "scripts/selftest.py",
         "scripts/transfer.py"
+      ]
+    },
+    {
+      "name": "seedhub-baidu",
+      "path": "skills/seedhub-baidu",
+      "description": "从 SeedHub（seedhub.cc）站内搜索影片，取出百度网盘分享链接，再转存到自己的网盘并重新分享出一条永久链接。输入片名即可一步到位：找源 → 转存 → 生成自己的分享链接。当用户给片名要找百度网盘资源、要求\"转存到我网盘再发我链接\"、或贴出 seedhub.cc 链接要下载地址时使用。触发词：seedhub、SeedHub 搜索、找百度网盘链接、转存到网盘、网盘链接提取码、这部片的百度盘。",
+      "entry": "skills/seedhub-baidu/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "config.example.json",
+        "references/site-map.md",
+        "scripts/seedhub_baidu.py"
       ]
     },
     {

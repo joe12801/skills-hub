@@ -1,0 +1,6 @@
+{
+  "to_path_template": "/{yyyy}/{mm}/{dd}",
+  "share_period": 0,
+  "share_pwd": "random",
+  "note": "to_path_template 支持 {yyyy} {mm} {dd} 占位，默认按当天日期分层；share_period 单位天，0=永久；share_pwd 固定四位密码或填 random。复制为 config.json 后生效，缺省时脚本用同一套默认值。"
+}
