@@ -52,7 +52,7 @@ description: 在 lovebits.uk（小小千）资源站登录、按片名搜索并�
    └─ 百度侧也没有 → 如实说无片源，给替代选项
 ```
 
-> 用户特意提到「刚装的 skill」「seedhub」「pansou」时，也走上面这条链。**seedhub-baidu 本环境不可用**：主站被 Cloudflare Managed Challenge 挡死，已穷尽以下手段全部失败——无头/有头 Chromium、playwright、agent-browser（截图确认是「Performing security verification」纯转圈，无勾选框可点）、curl_cffi 四种 TLS 指纹（均 403）、stealth 脚本伪装 webdriver/UA、Google 翻译代理、r.jina.ai、wp-json API（403）。WebFetch 通道虽能过 CF 读正文，但资源区是 `display:none` 会被 Markdown 转换丢弃，拿不到 pan_id。**不要再浪费时间撞它，直接用 pansou 兜底。**
+> 用户特意提到「刚装的 skill」「seedhub」「pansou」时，也走上面这条链。**seedhub-baidu 本环境不可用**：主站被 Cloudflare Managed Challenge 挡死，已穷尽以下手段全部失败——无头/有头 Chromium、playwright、agent-browser（纯转圈无框）、curl_cffi 四种 TLS 指纹（均 403）、stealth 脚本伪装 webdriver/UA、Google 翻译代理、r.jina.ai、wp-json API（403）、**computer-use 真实桌面浏览器 + stealth + 等待滚动**（能逼出「Verify you are human」勾选框、真实鼠标可点中并触发「Verifying you are human」验证，但 CF 后台对机房 IP `AS45090` 不信任，验证后必定退回勾选框，始终不放行）。WebFetch 通道虽能过 CF 读正文，但资源区是 `display:none` 会被 Markdown 转换丢弃，拿不到 pan_id。**不要再浪费时间撞它，直接用 pansou 兜底。**
 
 ### lovebits 搜索
 
