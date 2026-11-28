@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **20** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **21** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -59,7 +59,8 @@ cd skills-hub
 | [`windows-remote-ops`](skills/windows-remote-ops) | 给一台 Windows 开通并验证远程运维通道——远程桌面（RDP）与 OpenSSH 免密登录，含空密码/无公网 IP/防火墙/Administrator 公钥位置等真实拦路虎的处置，以及改动前的防火墙与服务配置备份还原。 |
 | [`service-autostart`](skills/service-autostart) | 把一个由终端启动的常驻程序（Python Web API / 代理 / 下载器）注册成开机自启的系统服务，关掉终端、注销登录、重启机器都不掉线：Windows nssm（LocalSystem、Automatic、崩溃 5 秒重启、日志轮转、PATH 补全）与 Linux systemd（专用用户、Restart=always、journald、沙箱）两套模板，以及改配置后必须重启服务、日志可能含密钥等注意事项。 |
 | [`cert-renew-cronfix`](skills/cert-renew-cronfix) | 批量诊断并修复 Linux 服务器上 acme.sh/Let's Encrypt 证书自动续期失效的问题。 |
-| [`workbuddy-linux-headless`](skills/workbuddy-linux-headless) | workbuddy-linux-headless |
+| [`workbuddy-linux-install`](skills/workbuddy-linux-install) | 在**已有 VNC/远程桌面**的 Linux 服务器上装 WorkBuddy 中国版并配成开机自启：官网无 Linux 入口时从官方更新接口取真实包地址并校验 SHA256、非 root 用户跑 Electron、XDG autostart 与菜单项参数修正、复用包内 CLI。与 `workbuddy-linux-headless` 分工：那个给无桌面机器造虚拟屏，这个复用现成会话。 |
+| [`workbuddy-linux-headless`](skills/workbuddy-linux-headless) | 在**完全没有桌面**的 Linux 服务器（headless VPS、ARM 小主机、NAS）上装 WorkBuddy 桌面版，并用 Xvfb + x11vnc 提供可远程操作的图形界面：Xvfb 必须禁 GLX 否则普通用户段错误、Electron 必须 `--no-sandbox --disable-gpu-sandbox`、验收看截图颜色数而非服务 active、登录要另装浏览器。 |
 
 ### 网络与代理
 
