@@ -110,6 +110,18 @@ def validate(skill_name):
     elif len(meta['description']) < 30:
         warns.append('description 偏短（%d 字），助手可能判断不准何时该用' % len(meta['description']))
 
+    # WorkBuddy 技能市场导入需要的字段，缺了卡片显示会不正常
+    if not meta.get('display_name'):
+        warns.append('缺 display_name（技能市场卡片标题，建议补）')
+    if not meta.get('description_en'):
+        warns.append('缺 description_en（英文描述，市场列表英文环境会空着）')
+
+    # CRLF 会让 frontmatter 解析失败，必须 LF
+    with open(skill_md, 'rb') as fh:
+        raw = fh.read()
+    if b'\r\n' in raw:
+        errs.append('SKILL.md 含 CRLF 换行，frontmatter 会解析失败，转成 LF 再打包')
+
     files = collect_files(skill_dir)
     if not files:
         errs.append('没有可打包的文件')
@@ -174,8 +186,11 @@ def pack(skill_name, out_dir):
     # 包内一律以 <skill-name>/ 为根，解压即得完整目录
     manifest = {
         'name': skill_name,
+        'displayName': meta.get('display_name', skill_name),
         'version': version,
         'description': meta.get('description', ''),
+        'descriptionEn': meta.get('description_en', ''),
+        'license': meta.get('license', ''),
         'packedAt': int(time.time() * 1000),
         'fileCount': len(files),
     }
