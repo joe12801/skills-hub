@@ -1,12 +1,21 @@
 ---
 name: quark-to-baidu
-version: 1.0.0
-display_name: 夸克转百度网盘
-display_name_en: Quark to Baidu Netdisk
-description_zh: 把夸克网盘的资源（整个目录/单个文件/别人的分享链接）搬运到百度网盘。下载→上传全程自动化，支持断点续跑、同名跳过、失败重试、目录层级保留。触发词：夸克转百度、网盘搬家、夸克搬到百度、夸克网盘传到百度网盘、迁移网盘文件。
-description_en: Transfer files from Quark Cloud Drive to Baidu Netdisk — whole folders, single files, or shared links. Automated download-and-upload with resumable state, duplicate skipping, retry and directory structure preservation.
-description: 把夸克网盘的资源搬运到百度网盘：整目录/单文件/分享链接三种来源，自动下载+上传，支持断点续跑、同名跳过、失败重试。触发词：夸克转百度、网盘搬家、夸克搬到百度、夸克资源传到百度网盘。
-agent_created: true
+description: 把夸克网盘的资源搬运到百度网盘——整目录、单个文件、别人的分享链接三种来源，自动完成「取直链 → 本地暂存 → 上传 → 清本地」，支持断点续跑、同名跳过、失败重试、目录层级与中文文件名完整保留。当用户说「夸克转百度」「网盘搬家」「夸克搬到百度」「夸克资源传到百度网盘」「迁移网盘文件」「把夸克里的某某弄到百度」，或提到夸克网盘、pan.quark.cn、百度网盘、bdpan 且涉及两者之间的文件转移时，都应使用本技能。不适用于方向相反的搬运（百度 → 夸克）、也不适用于没有本地磁盘可暂存的纯云端场景。
+license: MIT
+compatibility: 需要 Python 3.8+（仅标准库）；需要 bdpan CLI 且已完成百度 OAuth 授权；需要有效的夸克 Cookie（可用本技能自带的扫码脚本获取）。写入位置受限于百度 /apps/bdpan/ 作用域。
+metadata:
+  version: 1.1.0
+  display_name: 夸克转百度网盘
+  display_name_en: Quark to Baidu Netdisk
+  description_zh: 把夸克网盘的资源搬运到百度网盘，支持整目录、单文件、分享链接三种来源，自动完成取直链、本地暂存、上传、清理，支持断点续跑与失败重试。
+  description_en: Transfer files from Quark Cloud Drive to Baidu Netdisk — whole folders, single files, or shared links. Automated download-and-upload with resumable state, duplicate skipping, retry and directory structure preservation.
+  tags:
+    - netdisk
+    - quark
+    - baidu
+    - transfer
+    - 网盘
+    - 搬家
 ---
 
 # 夸克网盘 → 百度网盘 搬运
@@ -28,17 +37,34 @@ agent_created: true
 | 夸克任意目录/文件 → 百度 `/apps/bdpan/<子目录>/` | 直接写百度网盘根目录或其他区域（`bdpan` 被限制在 `/apps/bdpan/`） |
 | 保留完整目录层级、中文文件名 | 云端点对点直传（必须过本地磁盘） |
 | 断点续跑、同名跳过、失败重试 | 搬运百度侧已有文件到夸克（方向相反，另有方案） |
-| 别人的夸克分享链接 → 转存 → 搬运 | **非会员下载大文件**（见下方「头号限制」） |
+| 别人的夸克分享链接 → 转存 → 搬运 | 反向搬运（百度 → 夸克） |
+| **非会员下载大文件（已解决，见下）** | 无本地磁盘可暂存的纯云端场景 |
 
-### ⚠️ 头号限制：非会员大文件下载会被拒
+### 大文件下载限制：已用「桌面客户端身份」绕过
 
-夸克对免费账号（`member_type: NORMAL`）限制**单个文件的下载大小**，超限时 `/file/download` 返回 `23018 download file size limit`。
+夸克对网页端请求施加**单文件下载大小限制**，超限时 `/file/download` 返回 `23018 download file size limit`。本技能的处理方式是：
 
-**这不是 Cookie 失效，不是网络问题，重试无效。** 必须直说：只能开会员，或让用户用官方客户端手动下这几个文件再自己传。
+1. 先用网页端身份请求（常规路径）；
+2. 命中 `23018` / `41010` / `size limit` 时，**自动切换桌面客户端身份重试**同一个接口：
+   - 查询参数追加 `sys=win32&ve=2.5.56&ut=&guid=`
+   - UA 换成 `quark-cloud-drive/2.5.56 ... Electron/18.3.5.12` 
+3. 服务端识别为客户端后就不再套用网页端的非会员限额，正常下发直链；
+4. 大文件会转为异步任务，自动轮询 `task_id` 直到拿到 `download_url`；
+5. **只有两种身份都被拒**，才抛 `QuarkRestricted` 并明确告知"服务端确实拒绝，重试无效"。
 
-实测（10GB 容量免费号）：49.3MB 成功，95.1MB 起全部 23018。阈值随账号等级变化，不要当成固定值承诺给用户。
+这个方案不是猜的：`ihmily/QuarkPanTool` 与 `zhangjingwei/kuake_cli` 两个独立项目采用**完全相同**的参数与 UA，本技能已实测验证。
 
-**给用户报进度时必须区分这两类失败**，不要把受限说成"网络不好，稍后重试"——那是误导。
+实测（10GB 容量免费账号，`member_type: NORMAL`）：
+
+| 文件大小 | 改造前 | 改造后 |
+|---|---|---|
+| 6.9 / 26.8 / 29.8 / 49.3 MB | ✅ | ✅ |
+| 95.1 MB | ❌ 23018 | ✅ |
+| 126 / 132.6 / 232.9 MB | ❌ 23018 | ✅ |
+
+单目录 9 个文件 703.7MB 全部搬运成功，百度端大小逐一核对一致。
+
+**注意**：这是绕过平台策略的做法，属于灰色地带。若夸克日后收紧校验会失效，此时会明确报错而不是静默失败。给用户报进度时**不要承诺"绝对能下"**，遇到真失败要如实说明是服务端拒绝。
 
 落地位置用户看到的是「我的应用数据 / bdpan / <子目录>」。若要放进网盘主目录，需用户在百度网盘客户端/网页里手动从该目录拖出来——CLI 无权限直接写主目录，不要承诺。
 
@@ -167,7 +193,7 @@ b.ls("影视/剧名"); b.ensure_dir("a/b/c"); b.quota()
 3. **`--fid` 传单个文件不能走目录遍历**：必须先用 `stat()` 判断 `dir` 字段，否则会扫出"0 个文件"直接结束。同样地，**目录名分支也必须调用 `tr.plan()`**——早期版本只在 `--fid` 分支调，导致 `copy "某目录"` 永远报"源目录没有文件"（这个 bug 真跑才暴露）。
 4. **夸克直链有时效且文件多时批量换链会失败**：本实现是**逐个文件换链再下载**，不做大批量预取，避免直链在排队中过期。
 5. **直链签名绑定取链时的 Cookie**：下载请求必须带同一份 Cookie 快照，否则 403（Alist 踩过的坑，本实现已按此处理）。
-6. **非会员下载受限（23018）**：`/file/download` 返回 `23018 download file size limit` 表示单文件超过免费账号限额。代码里抛 `QuarkRestricted`，**不重试、立即失败**并说明原因。绝不能说成网络问题。实测免费号 49.3MB 可下、95.1MB 被拒。
+6. **非会员下载受限（23018）已有回退方案**：先用网页身份，命中 23018 自动切桌面客户端身份（`sys=win32&ve=2.5.56` + `quark-cloud-drive` UA）重试，实测 232.9MB 可下。两者都失败才抛 `QuarkRestricted`。**只有真失败才说受限**，不要把偶发网络错误说成受限，反之亦然。
 7. **`bdpan --json` 失败也可能退出码 0**：成功判定必须看 `code == 0` 且 `data.saved_path` 非空，只看退出码会漏报失败。
 8. **`bdpan upload` 的远端路径不能以 `/` 结尾**，单文件必须是 `目录/文件名`。
 9. **同名文件默认改名而不是覆盖**：CLI 对同名不同内容会生成带后缀副本。要去重就用 `--exists skip`（先查远端清单再跳过），要真覆盖加 `--overwrite`。

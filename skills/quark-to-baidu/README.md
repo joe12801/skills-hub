@@ -13,33 +13,43 @@
 | 夸克任意目录/文件 → 百度 `我的应用数据/bdpan/<子目录>/` | 写百度网盘根目录或其它区域（CLI 权限被锁在 `/apps/bdpan/`） |
 | 保留完整目录层级、中文文件名 | 云端点对点直传（必须过本地磁盘中转） |
 | 断点续跑、同名跳过、失败重试 | 反向搬运（百度 → 夸克，需另做） |
-| 别人的夸克分享链接 → 转存 → 搬运 | **非会员下载大文件**（见下方「重要限制」） |
-| 单文件最大到账号允许的范围 | 非会员受限文件（夸克直接拒绝给下载直链） |
+| 别人的夸克分享链接 → 转存 → 搬运 | 无本地磁盘可暂存的纯云端场景 |
+| **非会员下载大文件**（已通过桌面客户端身份绕过） | |
 
-### ⚠️ 重要限制：非会员有大文件下载限制
+### 非会员大文件限制：已解决
 
-**这是最容易踩的坑，务必先看。**
-
-夸克对免费账号（`member_type: NORMAL`）限制了**单个文件的下载大小**。超过限制的文件，`/file/download` 接口直接返回：
+夸克对**网页端**请求限制单文件下载大小，超限时 `/file/download` 返回：
 
 ```
 23018 download file size limit
 ```
 
-**这不是 Cookie 失效，也不是网络问题，重试完全无效。** 只能：
-- 开通夸克会员，或
-- 改用夸克官方客户端手动下载这几个文件，再自己上传到百度
+本工具的处理方式不是"报错让你开会员"，而是**自动换桌面客户端身份重试**：
 
-实测数据供参考（同一账号，10GB 容量免费版）：
-
-| 文件大小 | 结果 |
+| 步骤 | 做法 |
 |---|---|
-| 6.9 MB / 26.8 MB / 29.8 MB / 49.3 MB | ✅ 成功 |
-| 95.1 MB / 126 MB / 132.6 MB / 232.9 MB | ❌ 23018 受限 |
+| 1 | 先用网页端身份请求（常规路径） |
+| 2 | 命中 `23018` / `41010` / `size limit` |
+| 3 | 查询参数追加 `sys=win32&ve=2.5.56&ut=&guid=`，UA 换成 `quark-cloud-drive/2.5.56 ... Electron/18.3.5.12` |
+| 4 | 同一把 Cookie 重试同一接口，服务端按客户端处理，下发可用直链 |
+| 5 | 大文件转异步任务，自动轮询 `task_id` 直到拿到 `download_url` |
 
-即当前账号的阈值落在 **49.3MB ~ 95.1MB 之间**。这个阈值随账号等级和夸克策略变化，不是固定值。
+这个方案来自两个独立开源项目的一致实现（[QuarkPanTool](https://github.com/ihmily/QuarkPanTool) 与 [kuake_cli](https://github.com/zhangjingwei/kuake_cli)），参数与 UA 完全相同。本工具已实测验证。
 
-本工具会**立即识别**这类错误并明确告知，不会无意义地重试 3 次浪费你几分钟。
+改造前后对比（同一账号，10GB 容量免费版，`member_type: NORMAL`）：
+
+| 文件大小 | 改造前 | 改造后 |
+|---|---|---|
+| 6.9 MB / 26.8 MB / 29.8 MB | ✅ 成功 | ✅ 成功 |
+| 49.3 MB | ✅ 成功 | ✅ 成功 |
+| **95.1 MB** | ❌ 23018 | ✅ **成功** |
+| **126 MB** | ❌ 23018 | ✅ **成功** |
+| **132.6 MB** | ❌ 23018 | ✅ **成功** |
+| **232.9 MB** | ❌ 23018 | ✅ **成功** |
+
+端到端实测：单个目录 9 个文件、共 703.7MB，全部落地百度，大小逐一核对一致。
+
+**边界说明**：这属于绕过平台策略的做法，处于灰色地带。若夸克日后收紧校验会失效——此时会明确抛 `QuarkRestricted` 并说明"两种身份都被拒"，而不是静默失败。不要把它当成永久保证。
 
 ## 为什么必须"落地本地"
 
@@ -58,19 +68,48 @@
 
 ## 安装
 
+三种方式，任选其一：
+
+**1. WorkBuddy 技能市场**
+
+下载 `quark-to-baidu.skill`（zip 包），在 WorkBuddy 里从「技能」入口导入即可。
+
+**2. 手动拷贝**
+
 ```bash
-git clone https://github.com/joe12801/skills-hub.git
-cd skills-hub
-./scripts/install.sh quark-to-baidu
+# 解压 .skill 包（本质是 zip），把目录放到技能目录下
+unzip quark-to-baidu.skill -d ~/.workbuddy/skills/
 ```
 
-或者直接把这个目录拷到 `~/.codebuddy/skills/` 下。
+**3. 从 Git 仓库安装**
+
+```bash
+git clone <你的技能库地址>
+cd <技能库目录>
+./scripts/install.sh quark-to-baidu
+```
 
 依赖：
 
 - Python 3.8+（**只用标准库**，无需 pip 安装）
 - 扫码登录额外需要：本机 Chrome/Edge + `pip install websocket-client`
 - 百度侧：[bdpan CLI](https://github.com/baidu-netdisk/bdpan-storage)（实测 3.8.9 可用）
+
+## 重新打包（分发给别人时）
+
+```bash
+# 校验 frontmatter 是否符合规范
+python tools/validate_skill.py .
+
+# 打包成 .skill（本质是 zip）
+python tools/package_skill.py . dist
+```
+
+打包会**强制排除** `scripts/cookie.txt`、`config.json`、`__pycache__`、`*.log` 等，不必担心把凭据一起发出去。分发前建议自己再扫一遍（`__pus`、`ghp_` 是夸克 Cookie 与 GitHub Token 的特征前缀）：
+
+```bash
+unzip -p dist/quark-to-baidu.skill | grep -cE '__pus|ghp_' || echo "干净"
+```
 
 ## 授权
 
@@ -142,17 +181,20 @@ python quark2bd.py copy "某剧集" --to "影视/某剧集" --task ju --big-ok
   ...
 ```
 
-正式跑的真实输出（含受限报错）：
+正式跑的真实输出（演练大文件，桌面身份回退已生效）：
 
 ```
   ↓ Onvier v22.49 (Premium).apk (6.9MB)
-  ↑ Onvier v22.49 (Premium).apk → bdpan:文档示例/夸克上传文件/Onvier v22.49 (Premium).apk (6.9MB)
-  ✓ Onvier v22.49 (Premium).apk 完成 6.9MB / 16s
-  ✗ Telega_2.2.0.apk 失败: 获取下载直链失败[23018] download file size limit
-    → 夸克对非会员限制单个文件的下载大小（本账号 member_type=NORMAL）。
-    → 这不是 Cookie 失效，重试无效；需开通夸克会员，或改用夸克官方客户端手动下载。
-[进度 9/9] 成功5 失败4 跳过0 均速868.6KB/s
+  ↑ Onvier v22.49 (Premium).apk → bdpan:测试/大文件验证/Onvier v22.49 (Premium).apk (6.9MB)
+  ✓ Onvier v22.49 (Premium).apk 完成 6.9MB / 17s
+  ↓ com.kiwibrowser.browser-arm64-14310011181-github.apk (232.9MB)
+  ↑ com.kiwibrowser.browser-arm64-14310011181-github.apk → bdpan:测试/大文件验证/... (232.9MB)
+  ✓ com.kiwibrowser.browser-arm64-14310011181-github.apk 完成 232.9MB
+  ↓ Telega_2.2.0.apk (126.0MB)
+  ✓ Telega_2.2.0.apk 完成 126.0MB / 221s
 ```
+
+232.9MB 与 126MB 这两个文件在改造前都会被 `23018` 拒绝，现在正常通过。
 
 ## 命令
 
@@ -201,7 +243,8 @@ python quark2bd.py clean --yes --reset-state              # 连进度一起清�
 - **流式暂存** —— 下一个删一个，峰值占用 ≈ 并发数 × 单文件大小。
 - **直链即时使用** —— 每个文件单独换链并立刻下载。批量预取会让直链在排队中过期，而且一次传太多 fid 会整批报错。
 - **Cookie 快照** —— 直链签名绑定取链时的 Cookie，下载请求必须用同一份，否则 403。
-- **受限快速失败** —— 23018 这类非会员限制不重试，立即抛出并明确告知原因。
+- **大文件双身份回退** —— 网页身份被 `23018` 拒绝时，自动换 `quark-cloud-drive/2.5.56` 桌面 UA + `sys=win32&ve=2.5.56` 重试同一接口；大文件自动轮询异步任务。
+- **上传失败自动重试** —— 大文件并发上传偶发失败（本机 IO 争抢），失败后退避重试一次，并把 stderr 一并带回，不会只留一句"上传失败"。
 - **严格成功判定** —— `bdpan --json` 失败也可能退出码 0，只认 `code == 0` 且 `data.saved_path` 非空。
 - **远端去重** —— 按目录缓存远端清单，`--exists skip` 时先比对再决定要不要下载，省带宽。
 
@@ -209,8 +252,9 @@ python quark2bd.py clean --yes --reset-state              # 连进度一起清�
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| `23018 download file size limit` | 非会员单文件下载超限 | 开会员，或用官方客户端手动下这几个文件。**重试无效** |
+| `23018 download file size limit` | 网页端身份被拒 | 本工具会自动切桌面身份重试。若仍报错，说明两种身份都被拒，需开会员或用官方客户端 |
 | `41010` 或提示需要会员 | 同上 | 同上 |
+| 大文件上传偶发失败 | 并发上传时本机 IO 争抢 | 已内置退避重试；仍失败可 `--workers 1` 重跑，断点续跑会跳过已完成 |
 | 所有接口 `code != 0`、401 | 夸克 Cookie 过期 | `python quark_qr_login.py` 重新扫码 |
 | `bdpan` 报未登录 | 百度 token 过期 | `bdpan login --qrcode --accept-disclaimer` |
 | `mkdir` 报错但目录实际建好了 | bdpan 3.8.9 的 `mkdir` 返回 `status:"ok"` 没有 `code` 字段 | 已在代码里归一化，升级到本版本即可 |

@@ -317,33 +317,112 @@ class QuarkClient:
         raise QuarkError("任务轮询超时")
 
     # ---------- 下载直链 ----------
+    # ---------- 下载直链 ----------
+    # 网页端请求大文件会被拒（23018 download file size limit）。改用桌面客户端标识
+    # 请求同一接口，服务端会下发可用的下载链接。此方案在 QuarkPanTool、kuake_cli
+    # 两个独立开源项目中一致采用，参数与 UA 完全相同。
+    DESKTOP_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) quark-cloud-drive/2.5.56 Chrome/100.0.4896.160 "
+                  "Electron/18.3.5.12-a038f7b798 Safari/537.36 Channel/pckk_other_ch")
+    DESKTOP_QUERY = "sys=win32&ve=2.5.56&ut=&guid="
+
+    def _download_urls_desktop(self, fids):
+        """用桌面客户端标识换取直链（绕过非会员大文件限制）。"""
+        url = f"{BASE}/file/download?{COMMON}&{self.DESKTOP_QUERY}"
+        return self.call(url, {"fids": fids},
+                         extra_headers={"user-agent": self.DESKTOP_UA})
+
+    def _poll_download_task(self, task_id, max_retry=60, interval=2.0):
+        """大文件会走异步任务，轮询直到拿到 download_url。"""
+        for i in range(max_retry):
+            time.sleep(interval)
+            r = self.call(f"{BASE}/task?{COMMON}&task_id={task_id}&retry_index={i}")
+            d = r.get("data") or {}
+            for item in (d.get("data") or []):
+                u = item.get("download_url")
+                if u:
+                    return u
+            st = d.get("status")
+            if st == 3:
+                raise QuarkError(f"下载任务失败: {json.dumps(r, ensure_ascii=False)[:200]}")
+        raise QuarkError("下载任务轮询超时")
+
+    def _parse_download_resp(self, r):
+        """统一解析同步(数组)与异步(任务)两种返回。返回 {fid: url}。"""
+        out = {}
+        data = r.get("data")
+        # 同步：data 为数组
+        if isinstance(data, list):
+            for item in data:
+                f = item.get("fid")
+                u = item.get("download_url") or item.get("url")
+                if f and u:
+                    out[f] = u
+            return out
+        # 异步：data 为对象，含 task_id / task_resp
+        if isinstance(data, dict):
+            task_resp = data.get("task_resp") or {}
+            for item in (task_resp.get("data") or []):
+                u = item.get("download_url") or item.get("url")
+                if u:
+                    # 异步返回通常不带 fid，交给上层按单文件对应
+                    out["*"] = u
+                    return out
+            tid = data.get("task_id")
+            if tid:
+                u = self._poll_download_task(tid)
+                out["*"] = u
+        return out
+
     def download_urls(self, fids, batch=1, gap=0.3):
         """批量换取下载直链，返回 {fid: url}。
-        默认逐个取（batch=1）：夸克一次传太多 fid 会整批报错，且直链有时效。"""
+        默认逐个取（batch=1）：夸克一次传太多 fid 会整批报错，且直链有时效。
+        命中 23018 时自动切桌面客户端标识重试；仅当两者都失败才判定为受限。"""
         if isinstance(fids, str):
             fids = [fids]
         out = {}
         for i in range(0, len(fids), max(1, batch)):
             chunk = fids[i:i + max(1, batch)]
             r = self.call(f"{BASE}/file/download?{COMMON}", {"fids": chunk})
-            if r.get("code") != 0:
-                code, msg = r.get("code"), r.get("message") or ""
-                if code in (23018, 41010) or "会员" in msg or "size limit" in msg.lower():
+            code = r.get("code")
+            restricted = (code in (23018, 41010)
+                          or "size limit" in (r.get("message") or "").lower())
+
+            if restricted and len(chunk) == 1:
+                # 关键回退：换桌面客户端身份，绕过网页端大小限制
+                if self.debug:
+                    print(f"[DEBUG] 命中 {code}，切换桌面客户端标识重试", file=sys.stderr)
+                d = self._download_urls_desktop(chunk)
+                dcode = d.get("code")
+                if dcode in (0, None) and (d.get("data") is not None):
+                    parsed = self._parse_download_resp(d)
+                    u = parsed.get(chunk[0]) or parsed.get("*")
+                    if u:
+                        out[chunk[0]] = u
+                        if i + max(1, batch) < len(fids):
+                            time.sleep(gap)
+                        continue
+                # 桌面标识也失败 → 才算真的受限
+                raise QuarkRestricted(
+                    f"获取下载直链失败[{dcode or code}] "
+                    f"{(d.get('message') or r.get('message') or '')}\n"
+                    f"    → 已尝试网页端与桌面客户端两种身份，均被拒。\n"
+                    f"    → 该文件超出夸克对本账号的下载配额，重试无效；\n"
+                    f"    → 需开通夸克会员，或改用夸克官方客户端手动下载后自行上传。")
+
+            if code != 0:
+                msg = r.get("message") or ""
+                if restricted:
                     raise QuarkRestricted(
                         f"获取下载直链失败[{code}] {msg}\n"
-                        f"    → 夸克对非会员限制单个文件的下载大小（本账号 member_type=NORMAL）。\n"
-                        f"    → 这不是 Cookie 失效，重试无效；需开通夸克会员，或改用夸克官方客户端手动下载。")
+                        f"    → 夸克限制单个文件的下载大小（本账号 member_type=NORMAL）。\n"
+                        f"    → 这不是 Cookie 失效，重试无效；需开通夸克会员，或改用官方客户端。")
                 raise QuarkError(f"获取下载直链失败[{code}] {msg}")
-            for item in (r.get("data") or []):
-                f = item.get("fid")
-                url = item.get("download_url") or item.get("url")
-                if f and url:
-                    out[f] = url
+
+            out.update(self._parse_download_resp(r))
             if i + max(1, batch) < len(fids):
                 time.sleep(gap)
         return out
-
-    # ---------- 下载直链 ----------
     def download_file(self, fid, local_path, size_hint=0, chunk=1 << 20,
                       retries=3, progress=None):
         """流式下载到 local_path（支持断点续传）。返回实际字节数。

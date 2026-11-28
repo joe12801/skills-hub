@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 CANDIDATES = [
     os.path.expanduser("~/.local/bin/bdpan"),
@@ -170,9 +171,10 @@ class BdpanClient:
                 raise
         return True
 
-    def upload(self, local, remote, overwrite=False, timeout=None):
+    def upload(self, local, remote, overwrite=False, timeout=None, retries=2):
         """上传单文件。remote 相对 /apps/bdpan/，形如 dir/sub/file.ext（不能以 / 结尾）。
-        返回 dict：ok / saved_path / error / raw。"""
+        返回 dict：ok / saved_path / error / raw。
+        大文件在并发下偶发失败（本机 IO 争抢），默认失败自动重试一次。"""
         if not os.path.isfile(local):
             raise BdpanError(f"本地文件不存在: {local}")
         if remote.endswith("/"):
@@ -180,14 +182,25 @@ class BdpanClient:
         args = ["upload", local, remote]
         if overwrite:
             args.append("--overwrite")
-        d = self.run(args, timeout=timeout)
-        ok = d.get("code") == 0 and bool((d.get("data") or {}).get("saved_path"))
-        return {
-            "ok": ok,
-            "saved_path": (d.get("data") or {}).get("saved_path"),
-            "error": d.get("error") or (None if ok else d.get("_raw")),
-            "raw": d,
-        }
+
+        last = None
+        for attempt in range(1, max(1, retries) + 1):
+            d = self.run(args, timeout=timeout)
+            data = d.get("data") or {}
+            ok = d.get("code") == 0 and bool(data.get("saved_path"))
+            if ok:
+                return {"ok": True, "saved_path": data.get("saved_path"),
+                        "error": None, "raw": d}
+            last = d
+            if attempt < max(1, retries):
+                time.sleep(3 * attempt)   # 退避后重试，缓解并发争抢
+        # 失败时把可诊断信息拼全，不能只留一句"上传失败"
+        err = (last.get("error")
+               or last.get("message")
+               or (last.get("_stderr") or "").strip()
+               or (last.get("_raw") or "").strip()
+               or f"code={last.get('code')} 且 saved_path 为空")
+        return {"ok": False, "saved_path": None, "error": err, "raw": last}
 
     def ls(self, path="", limit=1000, start=0, folder_only=False):
         args = ["ls"]
