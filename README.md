@@ -1,1 +1,101 @@
-repo_README.md
+# Skills Hub
+
+个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
+
+共 **20** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+
+## 安装
+
+```bash
+git clone https://github.com/joe12801/skills-hub.git
+cd skills-hub
+
+./scripts/install.sh                    # 安装全部技能
+./scripts/install.sh quark-to-baidu     # 只装指定技能
+./scripts/install.sh --list             # 列出仓库内技能
+./scripts/install.sh --link             # 软链接安装（改源即生效，便于开发）
+./scripts/install.sh --force            # 覆盖已存在的同名技能
+```
+
+默认装到 `${CODEBUDDY_SKILLS_DIR:-$HOME/.codebuddy/skills}`，可用环境变量改。新技能通常需要重启会话后才会出现在可用技能列表里。
+
+## 技能清单
+
+### 网盘与资源
+
+| 技能 | 说明 |
+|---|---|
+| [`quark-to-baidu`](skills/quark-to-baidu) | 把夸克网盘的资源搬运到百度网盘：整目录/单文件/分享链接三种来源，自动下载+上传，支持断点续跑、同名跳过、失败重试。 |
+| [`lovebits-netdisk`](skills/lovebits-netdisk) | 在 lovebits.uk（小小千）资源站登录、按片名搜索并提取百度网盘链接，再经百度网盘连接器转存到本人网盘、清洗文件名、生成手机可识别的分享短链。 |
+
+### 飞牛 fnOS / NAS
+
+| 技能 | 说明 |
+|---|---|
+| [`fnos-nas-docker`](skills/fnos-nas-docker) | 在飞牛 fnOS（FNOS）上把 Docker 跑起来并可靠拉镜像——dockermgr 接管 daemon.json 导致的启动失败、/var/lib/docker 未初始化、Docker Hub 直连不通的加速与回退、大目录放系统盘被写满，以及写配置时容易把文件写成空的真实坑。 |
+| [`fnos-fpk-release`](skills/fnos-fpk-release) | 把飞牛 fnOS 扩展打包成 FPK 并发布 GitHub Release、在 NAS 上安装：通用包与 ARM64/AMD64 预置大容量包、wheelhouse 随包、manifest 校验和、端口冲突时改端口重打包、SHA256 清单、appcenter-cli install-fpk 与安装后 healthz/sources/search 验证。 |
+
+### Docker 与 CI/CD
+
+| 技能 | 说明 |
+|---|---|
+| [`container-registry-publish`](skills/container-registry-publish) | 把同一个 Docker 镜像以多架构 manifest 发布到 GHCR、Docker Hub 与阿里云 ACR：修 Dockerfile 运行时依赖（Node.js / PySocks / 非 root / HEALTHCHECK）、.dockerignore 白名单、buildx 双架构、GitHub Actions 用 secrets 分别登录三个 registry、验证三处 digest 一致。 |
+| [`gha-docker-deploy`](skills/gha-docker-deploy) | 用 GitHub Actions 给自建服务搭「多架构构建 → 推多个镜像仓库 → 自托管 runner 拉取部署」的管线：构建与部署拆成两个 workflow 避免并发组互卡、镜像多源回退（ACR / Docker Hub / GHCR）、部署机连不上 github.com 时的四级文件兜底、部署后健康检查。 |
+| [`gha-selfhosted-fleet`](skills/gha-selfhosted-fleet) | 用 GitHub Actions 自建 runner 把多台内网/自建主机变成自动部署目标——runner 安装为 systemd 服务、label 规划、矩阵工作流一次推多机、离线 runner 导致 job 永久 queued 的处置、以及国内拉 runner 包与拉镜像的四级回退。 |
+
+### MeowMusic 音乐服务
+
+| 技能 | 说明 |
+|---|---|
+| [`meowmusic-deploy`](skills/meowmusic-deploy) | 把 MeowMusicServer（喵喵音乐）部署到任意 Docker 主机：目录约定、devices.json 必须预建成文件、docker compose 或单容器启动、镜像源四级回退（Docker Hub / GHCR / 阿里云 ACR / 离线 save-load）、部署后四项校验、升级与回滚。 |
+| [`meowmusic-ops`](skills/meowmusic-ops) | 远程运维已运行的 MeowMusic 实例：用密码 SSH 执行命令、定位部署目录、巡检容器与资源、拉新镜像重建容器、在无外网的主机之间离线传镜像、迁移 devices.json 与歌单数据。 |
+| [`meowmusic-firmware`](skills/meowmusic-firmware) | 编译并烧录小智音箱的 ESP32-S3 固件（xiaozhi-music）：改 MUSIC_SERVER_URL 指向新的音乐服务器、用 PowerShell 加 ESP-IDF 编译、自动探测 CH340 串口、app-only 或整包烧录、串口验证。 |
+| [`meowmusic-playback-triage`](skills/meowmusic-playback-triage) | 定位 ESP32 音箱的播放故障——无声、一卡一卡、每首都先等十几秒才出声、播一会就停、首曲播错、歌单只播前几首、换服务器后不工作、以及多台实例并存时分不清设备连的是哪台。 |
+
+### Linux / Windows 运维
+
+| 技能 | 说明 |
+|---|---|
+| [`windows-remote-ops`](skills/windows-remote-ops) | 给一台 Windows 开通并验证远程运维通道——远程桌面（RDP）与 OpenSSH 免密登录，含空密码/无公网 IP/防火墙/Administrator 公钥位置等真实拦路虎的处置，以及改动前的防火墙与服务配置备份还原。 |
+| [`service-autostart`](skills/service-autostart) | 把一个由终端启动的常驻程序（Python Web API / 代理 / 下载器）注册成开机自启的系统服务，关掉终端、注销登录、重启机器都不掉线：Windows nssm（LocalSystem、Automatic、崩溃 5 秒重启、日志轮转、PATH 补全）与 Linux systemd（专用用户、Restart=always、journald、沙箱）两套模板，以及改配置后必须重启服务、日志可能含密钥等注意事项。 |
+| [`cert-renew-cronfix`](skills/cert-renew-cronfix) | 批量诊断并修复 Linux 服务器上 acme.sh/Let's Encrypt 证书自动续期失效的问题。 |
+| [`workbuddy-linux-headless`](skills/workbuddy-linux-headless) | workbuddy-linux-headless |
+
+### 网络与代理
+
+| 技能 | 说明 |
+|---|---|
+| [`oci-node-autoswap`](skills/oci-node-autoswap) | 为 Oracle Cloud(OCI) 代理节点搭建"被国内封锁时自动更换 IP 和端口"的完整系统，支持单节点与全量多节点(几十上百个)统一调度；另含节点重装系统(替换启动卷)工具。 |
+| [`youtube-warp-unblock`](skills/youtube-warp-unblock) | 诊断并解决 yt-dlp / YouTube 下载被风控拦截：区分「机房出口 IP 被拉黑」与「缺登录 cookie」两种根因，用 Cloudflare WARP 官方 SOCKS5 换出口，用 Cookie-Editor 导出 JSON 转 Netscape cookies.txt（绝不删浏览器 cookie、绝不用 cookies-from-browser），并给出「是否一定需要 COOKIE」的判断方法。 |
+
+### 开发与发布
+
+| 技能 | 说明 |
+|---|---|
+| [`github-opensource-launch`](skills/github-opensource-launch) | 把一个正在本机运行、含真实配置的项目整理成可公开托管的 GitHub 仓库：敏感信息扫描与脱敏、加固 .gitignore（cookie 备份、日志、缓存、真实运维脚本）、补 LICENSE/NOTICE/CI/badge、创建公开仓库并用带外认证头推送（token 不落盘）、验证线上内容与 CI。 |
+| [`web-api-error-contract`](skills/web-api-error-contract) | 修「前端只报网络错误 / Unexpected token ... is not valid JSON」这类前后端错误契约不一致的问题，并统一 API 错误格式。 |
+| [`sspanel-purchase`](skills/sspanel-purchase) | 在 SSPanel-UIM 机场/游戏加速器面板上完成登录、查余额、充值下单（微信/支付宝扫码出二维码）、等待到账、扣余额购买套餐的完整流程。 |
+
+## 约定
+
+- **`SKILL.md` 是唯一入口**，frontmatter 必须带 `name` 和 `description`（`install.sh` 会校验，缺了直接跳过）。
+- **`description` 写触发条件，不是功能简介**。助手靠它判断该不该用这个技能，所以要写清楚「用户说哪些话时用」「什么情况下**别**用」。
+- **凭据不进仓库**。真实账号密码、Cookie、Token 放各自技能目录的 `config.json`，只提交 `config.example.json`；根 `.gitignore` 已排除 `config.json`、`*.log`、`qr*.png`、`.env`。
+- **脚本要能独立跑**。技能里的 `scripts/*.py` 应该是纯命令行可执行的，不依赖助手上下文，这样排障时能直接 `python xxx.py --help`。
+
+## 目录结构
+
+```
+skills-hub/
+├── scripts/install.sh          # 安装脚本
+├── skills/
+│   └── <skill-name>/
+│       ├── SKILL.md            # 必填：触发条件 + 铁律 + 用法
+│       ├── scripts/            # 可执行脚本
+│       └── references/         # 接口文档、排障手册
+└── README.md
+```
+
+## License
+
+见 [LICENSE](LICENSE)。
