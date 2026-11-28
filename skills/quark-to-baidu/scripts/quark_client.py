@@ -43,6 +43,13 @@ class QuarkError(RuntimeError):
     pass
 
 
+class QuarkRestricted(QuarkError):
+    """非会员受限：重试无意义，应立即失败并提示用户。
+
+    典型是 23018 download file size limit —— 夸克对 NORMAL 账号限制单文件下载大小，
+    换 Cookie、等一会儿、重试都不会好，只能开通会员或改用官方客户端。
+    """
+    pass
 def normalize_cookie(raw):
     """把各种来源的 Cookie 归一化成 'k=v; k=v' 请求头可用格式。
     支持: 浏览器复制整串 / curl Netscape cookie jar / 单行 JSON。"""
@@ -321,10 +328,12 @@ class QuarkClient:
             r = self.call(f"{BASE}/file/download?{COMMON}", {"fids": chunk})
             if r.get("code") != 0:
                 code, msg = r.get("code"), r.get("message") or ""
-                hint = ""
-                if code in (23018, 41010) or "会员" in msg or "vip" in msg.lower():
-                    hint = "（该文件下载受限，可能需要开通夸克会员，或改用官方客户端）"
-                raise QuarkError(f"获取下载直链失败[{code}] {msg}{hint}")
+                if code in (23018, 41010) or "会员" in msg or "size limit" in msg.lower():
+                    raise QuarkRestricted(
+                        f"获取下载直链失败[{code}] {msg}\n"
+                        f"    → 夸克对非会员限制单个文件的下载大小（本账号 member_type=NORMAL）。\n"
+                        f"    → 这不是 Cookie 失效，重试无效；需开通夸克会员，或改用夸克官方客户端手动下载。")
+                raise QuarkError(f"获取下载直链失败[{code}] {msg}")
             for item in (r.get("data") or []):
                 f = item.get("fid")
                 url = item.get("download_url") or item.get("url")
@@ -390,6 +399,9 @@ class QuarkClient:
                 if progress:
                     progress(got, size_hint or got)
                 return got
+            except QuarkRestricted:
+                # 非会员受限，重试只会白等，直接抛出
+                raise
             except (urllib.error.URLError, urllib.error.HTTPError, OSError, QuarkError) as e:
                 if attempt >= retries:
                     raise QuarkError(f"下载失败({attempt}次): {e}")

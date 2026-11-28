@@ -180,7 +180,8 @@ def cmd_copy(args):
     log(f"目标: 百度网盘 /apps/bdpan/{remote_base}")
 
     # 2. 计划
-    if args.fid and not single_file:
+    # 单文件（--fid 指向文件）已在上面构造好 items，其余情况都要遍历目录
+    if not single_file:
         items = tr.plan(src_fid, src_label)
     if not items:
         log("源目录没有文件，结束。")
@@ -224,9 +225,18 @@ def cmd_copy(args):
     log(f"完成: 成功 {tr.counter['ok']} / 失败 {tr.counter['fail']} / 跳过 {tr.counter['skip']}")
     log(f"累计已搬 {s['done']} 个文件，{human(s['done_bytes'])}")
     if s["failed"]:
-        log(f"失败项已记录，修复后执行: python quark2bd.py retry {task}")
-        for k, v in s["failed_items"]:
-            log(f"  - {k}: {v}")
+        restricted = [(k, v) for k, v in s["failed_items"] if "受限" in v or "23018" in v]
+        other = [(k, v) for k, v in s["failed_items"] if (k, v) not in restricted]
+        if restricted:
+            log(f"\n⚠️  其中 {len(restricted)} 个文件是「夸克非会员下载大小限制」，重试无效：")
+            for k, _ in restricted:
+                log(f"     - {k}")
+            log("   这不是 Cookie 或网络问题，只能开通夸克会员，")
+            log("   或改用夸克官方客户端把这几个文件手动下载后再上传。")
+        if other:
+            log(f"\n其余 {len(other)} 个可重试，执行: python quark2bd.py retry {task}")
+            for k, v in other:
+                log(f"  - {k}: {v}")
         return 1
     return 0
 
