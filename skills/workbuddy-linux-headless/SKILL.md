@@ -1,7 +1,12 @@
 ---
 name: workbuddy-linux-headless
 display_name: "无桌面 Linux 服务器装 WorkBuddy（远程桌面）"
-description: 在没有桌面环境的 Linux 服务器（headless VPS、ARM 小主机、NAS）上安装 WorkBuddy 桌面版，并用 Xvfb + x11vnc 提供可远程操作的图形界面。当用户说「给这台服务器装 WorkBuddy」「装 workbuddy-linux」「服务器上跑 WorkBuddy」「无桌面的机器要图形界面」，或 WorkBuddy 报 Missing X server、窗口全黑、GPU process isn't usable、Xvfb 段错误时使用。
+description: 在没有桌面环境的 Linux 服务器（headless VPS、ARM 小主机、NAS）上安装 WorkBuddy 桌面版，并用 Xvfb + x11vnc 提供可远程操作的图形界面。当用户说「给这台服务器装 WorkBuddy」「装 workbuddy-linux」「服务器上跑 WorkBuddy」「无桌面的机器要图形界面」，或 WorkBuddy 报 Missing X server、窗口全黑、GPU process isn't usable、Xvfb 段错误时使用。机器本身已有 VNC/远程桌面会话的，用 workbuddy-linux-install，不要用本技能。
+description_en: "Install WorkBuddy desktop on a headless Linux server (headless VPS, ARM mini PC, NAS) with no desktop environment, and expose a remotely operable GUI via Xvfb + x11vnc. Use when asked to install WorkBuddy on a server, when the machine has no desktop, or when hitting 'Missing X server', an all-black window, 'GPU process isn't usable', or Xvfb segfaults. For machines that already have a VNC / remote-desktop session, use workbuddy-linux-install instead."
+license: Complete terms in LICENSE.txt
+allowed-tools:
+disable: false
+agent_created: true
 ---
 
 # 无桌面 Linux 服务器装 WorkBuddy
@@ -47,7 +52,7 @@ description: 在没有桌面环境的 Linux 服务器（headless VPS、ARM 小�
 | `scripts/install-workbuddy-headless.sh` | 目标机上以 root 执行：装依赖 → 装 WorkBuddy → 配 Xvfb/openbox/x11vnc → 装 systemd 服务 → 轮询截屏验收 |
 | `scripts/enable-remote-access.sh` | 让 x11vnc 监听 Tailscale 地址（免 SSH 隧道），`--novnc` 顺带装浏览器版 noVNC |
 | `scripts/install-login-browser.sh` | 装 Firefox + 中文字体，关掉所有遮挡弹窗，处理 WebGL/DoH/Google 挂起 |
-| `scripts/remote.py` | 本机执行：密码 SSH 远程跑命令 / 传文件 / 后台跑脚本并轮询日志（免 sshpass，内置 keepalive） |
+| `scripts/remote.py` | 本机执行：密码 SSH 远程跑命令 / 传文件 / 后台跑脚本并轮询日志（免 sshpass，内置 keepalive）。**依赖 `pip install paramiko`**，缺了会直接报 `ModuleNotFoundError` |
 | `references/troubleshooting.md` | 10 类症状对照表与诊断命令 |
 | `references/browser-login.md` | 登录流程、浏览器四个坑、低内存 swap、VNC 里点按钮的坐标换算 |
 

@@ -1,12 +1,33 @@
 ---
 name: workbuddy-linux-install
-description: 在已有图形会话（VNC/远程桌面/XFCE/GNOME）的 Linux 服务器上，从官方源安装并配置腾讯 WorkBuddy 中国版桌面端，装完能长期稳定自启。当用户说「给服务器装 WorkBuddy」「Linux 上装 workbuddy」「官网下载页没有 Linux 版」，或遇到 "Running as root without --no-sandbox is not supported"、"Missing X server or $DISPLAY"、VNC 里看不到窗口、每次重启都要手动开、想用包内 CLI 时使用。机器完全没有桌面需先用 Xvfb 搭虚拟屏的，用 workbuddy-linux-headless，不要用本技能。
+display_name: "Linux 服务器装 WorkBuddy（已有远程桌面）"
+description: 在已有图形会话（VNC/远程桌面/XFCE/GNOME）的 Linux 服务器上，从官方源安装并配置腾讯 WorkBuddy 中国版桌面端，装完能长期稳定自启。当用户说「给服务器装 WorkBuddy」「Linux 上装 workbuddy」「官网下载页没有 Linux 版」，或遇到 Running as root without --no-sandbox is not supported、Missing X server or $DISPLAY、VNC 里看不到窗口、每次重启都要手动开、想用包内 CLI 时使用。机器完全没有桌面需先用 Xvfb 搭虚拟屏的，用 workbuddy-linux-headless，不要用本技能。
+description_en: "Install and configure Tencent WorkBuddy desktop (China edition) on a Linux server that already has a graphical session (VNC / remote desktop / XFCE / GNOME), including stable autostart. Use when asked to install WorkBuddy on a Linux server, when the official download page has no Linux entry, or when hitting 'Running as root without --no-sandbox is not supported', 'Missing X server or $DISPLAY', no visible window over VNC, needing to launch manually after every reboot, or reusing the bundled CLI. For machines with no desktop at all (pure SSH, NAS) that need an Xvfb virtual screen first, use workbuddy-linux-headless instead."
+license: Complete terms in LICENSE.txt
+allowed-tools:
+disable: false
 agent_created: true
 ---
 
 # Linux 上安装 WorkBuddy
 
 在**已有图形会话**的 Linux 服务器（典型是 VNC + XFCE 的云主机）上，从官方源安装腾讯 WorkBuddy 中国版，并配好能长期稳定运行的启动方式。
+
+## 快速开始
+
+三步走完，全程约 15 分钟（下载 400MB 占主要时间）：
+
+```bash
+# 1. 装官方包（自动识别架构/PMS、取地址、校验 SHA256、安装、验证）
+bash scripts/install-workbuddy.sh
+
+# 2. 配普通用户的桌面启动与开机自启（<用户名> 换成真实账号）
+bash scripts/setup-desktop-user.sh <用户名> --display :1 --launch
+
+# 3. VNC 里点 Sign in 完成登录（手机验证码 → workbuddy:// 回跳）
+```
+
+先确认机器条件满足再动手，见下节「前提判断」。若机器压根没有桌面，改用 `workbuddy-linux-headless` 技能。
 
 ## 与 workbuddy-linux-headless 的分工
 
