@@ -70,16 +70,16 @@ mysqldump 文本。两张表：
 
 ## 前缀索引
 
-`prefix_key()` 取 IP 前两段（`140.245`），从快照统计「前缀 → 区域集合」。
+`prefix_key()` 取 IP 前两段（`198.51`），从快照统计「前缀 → 区域集合」。
 
 实际数据里同一前缀横跨多区域的不少：
 
 | 前缀 | 区域 |
 |---|---|
-| `140.245` | ap-chuncheon-1, ap-hyderabad-1, ap-singapore-2, ap-tokyo-1 |
+| `198.51` | ap-chuncheon-1, ap-hyderabad-1, ap-singapore-2, ap-tokyo-1 |
 | `138.2` | ap-osaka-1, ap-singapore-1, ap-tokyo-1, us-ashburn-1 |
 | `132.226` | ap-seoul-1, sa-saopaulo-1, us-phoenix-1 |
-| `150.230` | sa-saopaulo-1, uk-london-1, us-ashburn-1 |
+| `203.0` | sa-saopaulo-1, uk-london-1, us-ashburn-1 |
 
 所以前缀**只用来决定"要不要顺手多查几个区域"，绝不能当结论**。
 
