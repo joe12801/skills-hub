@@ -5,7 +5,23 @@ description: 在 lovebits.uk（小小千）资源站登录、按片名搜索并�
 
 # lovebits 资源站 → 百度网盘 转存分享
 
-把一条真实跑通过六次的流水线固化成技能：**登录 → 搜索 → 抽链接 → 转存 → 清洗文件名 → 分享**。
+把一条真实跑通十余次的流水线固化成技能：**登录 → 搜索（双源兜底） → 抽链接 → 转存 → 清洗文件名 → 分享**。
+
+## 开工前检查（每个新会话必做）
+
+1. **确认「百度网盘」连接器已连接**（pluginName: `baidu-netdisk`）。没有就提示用户去 WorkBuddy 设置里连接，资源端流程无法继续。
+2. 凭据在技能根目录 `config.json`（已配置）。若缺失按下面「凭据来源优先级」处理。
+3. **确保 pansou 兜底源在线**（沙箱休眠会清掉 docker 容器和镜像）：
+   ```bash
+   bash ~/.codebuddy/skills/lovebits-netdisk/scripts/ensure_pansou.sh
+   ```
+   输出「pansou 已在线/已就绪」即可用；脚本会自动拉镜像（走南大代理）、建容器、等待就绪，无需手动处理。
+
+## 回复格式（用户明确要求）
+
+- **最终只回一条裸分享链接**（形如 `https://pan.baidu.com/s/1<surl>?pwd=<提取码>`），让用户在手机上直接点右上角打开，不附加提取码说明等冗余文字；提取码已通过 `?pwd=` 自动带入。
+- 可用 `mobile_clipboard_write` 把裸链接写进手机剪贴板。
+- 多部影片各给一条链接，每条前只带片名一行。
 
 ## 何时用 / 何时别用
 
@@ -20,11 +36,28 @@ description: 在 lovebits.uk（小小千）资源站登录、按片名搜索并�
 4. **分享前必须清洗文件名**。资源站的文件名普遍带 `【微博@xxx】`「更多请关注公众号：xxx」这类推广标签，直接分享出去很难看。
 5. **只给 `/s/1...?pwd=` 短链**。`file_sharelink_set` 返回的 `netdisk/share?surl=` 在手机微信/网盘 App 里常常不被识别，用户点了没反应。
 6. **失败要如实说卡在哪一步**，不要用「已保存」这类含糊说法掩盖失败。
+7. **「第N季」指剧版集数、「第N部」指电影**，先按字面理解，不确定时在结果里说明并给替代选项（如「指环王第3季」= 力量之戒 S03，而非王者归来）。
+8. **冷门片搜不到就多换关键词**（中文名/年份后缀/英文名/导演/港台译名各试一轮），仍无果则如实告知无片源，不要拿同名异片凑数。
 
-## 脚本（第 1~3 步）
+## 搜索：双源兜底（第 1~3 步）
+
+用户只说片名时，按下面的顺序自动找源，**不要停下来问用户用哪个**：
+
+```
+① lb.py 搜片名
+   ├─ 命中且能辨认出正片 → 直接进第 4 步转存
+   └─ 无命中 / 多换几组关键词仍无果 ↓
+② ensure_pansou.sh（确保兜底源在线），再 pansou_search.py "<片名>" --disk baidu --limit 5
+   ├─ 有百度链接 → 逐条 verify 挑最优 → 进第 4 步转存
+   └─ 百度侧也没有 → 如实说无片源，给替代选项
+```
+
+> 用户特意提到「刚装的 skill」「seedhub」「pansou」时，也走上面这条链。**seedhub-baidu 本环境不可用**：主站被 Cloudflare 挡死（无头 Chromium、有头 xvfb、playwright、agent-browser + 截图全试过，纯转圈过不去），不要再浪费时间撞它，直接用 pansou 兜底。
+
+### lovebits 搜索
 
 ```bash
-cd ~/.workbuddy/skills/lovebits-netdisk/scripts
+cd ~/.codebuddy/skills/lovebits-netdisk/scripts
 
 python3 lb.py login                    # 验证登录
 python3 lb.py search 潜伏6             # 打印网盘链接 + 提取码
@@ -46,6 +79,22 @@ pip install requests
 
 已按 URL 去重，并从链接所在行往上找最近的说明行做 `title`，便于判断哪条是正片、哪条是合集。
 
+### pansou 兜底搜索
+
+lovebits 搜不到时（新片/冷门片/院线片常见），用它聚合搜百度网盘：
+
+```bash
+cd ~/.codebuddy/skills/lovebits-netdisk/scripts
+bash ensure_pansou.sh                                          # 先自愈确保服务在线
+python3 pansou_search.py "欢迎来龙餐馆" --disk baidu --limit 5  # 只取百度网盘源
+python3 pansou_search.py "某某" --limit 5                      # 全盘（换关键词时用）
+```
+
+- 返回 JSON：`groups[].items[]` 每项含 `url`、`password`、`note`、`datetime`。
+- 关键词用**最短核心词**（去「全集/4K/第N季」等修饰），多条命中里挑 `note` 说明版本最新的。
+- **百度链接拿回后必须逐条 `file_sharelink_verify`**：搜到的链接常已失效（`errno 13004 已取消`），只转存 verify 通过的那条。
+- 磁力和电驴已由脚本默认排除。
+
 ## 第 4 步：转存到百度网盘
 
 固定顺序：`file_sharelink_verify` → `file_sharelink_list` → `file_sharelink_transfer` → `file_sharelink_taskquery`。
@@ -57,9 +106,25 @@ pip install requests
 
 ### 存放约定
 
-按 **`/年/月/日`** 归档（如 `/2026/11/23`），片子以 `片名.年份` 子目录放进去。目标目录通常已存在——**先 `file_list` 确认，不要盲目 `make_dir`**。
+按 **`/年/月/日`** 归档（如 `/2026/11/23`），片子以 `片名.年份` 子目录放进去。
 
-> `make_dir` 的 `rtype=1` 在目录已存在时会**静默改名为 `<名字>_<时间戳>`**，不报冲突，会在用户网盘里留垃圾目录；而连接器没有删除能力，只能让用户手动删。同理**不要 urlencode 路径**，否则会建出名字是 `%2F2027%2F...` 的怪目录。
+- `to_path` 目录**不存在时 transfer 会自动创建**，通常无需 make_dir；要手动建目录时用 `rtype=0`（存在即报错，防静默改名），并**先 `file_list` 确认**。
+- **不要 urlencode 路径**，否则会建出名字是 `%2F2027%2F...` 的怪目录。
+
+### 转存后的套娃目录清理（几乎必做）
+
+资源站的分享第一层普遍是 `ID：xxxx` 这类乱码目录，转存后要拆掉：
+
+1. `file_list` 列出落盘内容；
+2. `file_move` 把里面的文件**提到影片目录根部**，同时 `newname` 改成规范名（一次调用可批量，`ondup=fail`）；
+3. 清空后的 `ID：xxxx` 空目录留给用户决定是否删（`file_delete` 必须用户回复「确认删除」才能执行）。
+
+> **关键坑：目录名里的「空格」往往是不间断空格 U+00A0**（如 `TS.天生S一R狂 id：30463`）。用普通空格拼路径会报「文件不存在/数据为空」。正确做法：**用 `file_meta` 按 fsid 查询**，返回的 `path` 是 URL 编码串，从中还原真实字符（`%C2%A0` = U+00A0），再用真实字符调用 file_move/file_rename/file_list。全角冒号 `：`（U+FF1A）同理要原样保留。
+
+### 版本选择
+
+- 多来源、多码率时**优先选体积大、带 4K / WEB-DL 的那份**；分享内多版本可整目录转存给用户留选择。
+- 两条链接 md5 相同说明是同一文件，去重择一，不要重复转存。
 
 ## 第 5 步：清洗文件名（分享前必做）
 
