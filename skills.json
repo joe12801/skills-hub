@@ -188,33 +188,31 @@
     {
       "name": "quark-to-baidu",
       "path": "skills/quark-to-baidu",
-      "description": "把夸克网盘的资源搬运到百度网盘：整目录/单文件/分享链接三种来源，自动下载+上传，支持断点续跑、同名跳过、失败重试、目录层级与中文名保留。触发词：夸克转百度、网盘搬家、夸克搬到百度、夸克资源传到百度网盘。",
+      "description": "把夸克网盘的资源搬运到百度网盘：整目录/单文件/分享链接三种来源，自动下载+上传，支持断点续跑、同名跳过、失败重试。触发词：夸克转百度、网盘搬家、夸克搬到百度、夸克资源传到百度网盘。",
       "entry": "skills/quark-to-baidu/SKILL.md",
       "files": [
         ".gitignore",
         "README.md",
         "SKILL.md",
-        "config.example.json",
         "references/api_reference.md",
         "scripts/bdpan_client.py",
         "scripts/quark2bd.py",
         "scripts/quark_client.py",
         "scripts/quark_qr_login.py",
         "scripts/selftest.py",
-        "scripts/transfer.py",
-        "tools/package_skill.py",
-        "tools/validate_skill.py"
+        "scripts/transfer.py"
       ]
     },
     {
       "name": "seedhub-baidu",
       "path": "skills/seedhub-baidu",
-      "description": "从 SeedHub（seedhub.cc）站内搜索影片，取出百度网盘分享链接，再转存到自己的网盘并重新分享出一条永久链接。输入片名即可一步到位：找源 → 转存 → 生成自己的分享链接。当用户给片名要找百度网盘资源、要求\"转存到我网盘再发我链接\"、或贴出 seedhub.cc 链接要下载地址时使用。触发词：seedhub、SeedHub 搜索、找百度网盘链接、转存到网盘、网盘链接提取码、这部片的百度盘。",
+      "description": "给一个片名，搜出百度网盘分享链接（摘要里自带提取码），验证内容无误后转存到我的网盘 /YYYY/MM/DD 目录，并重新生成一条永久分享链接发给我。走 DuckDuckGo 的 HTML 端点 + 百度网盘接口，全程不需要无头浏览器、不受 Cloudflare 拦截影响，几秒出结果。当用户给片名要找百度网盘资源、要求\"转存到我网盘再发我链接\"、\"找百度盘/网盘提取码\"时使用。触发词：找百度网盘链接、百度盘、网盘提取码、转存到网盘、给我这条片的网盘、seedhub。",
       "entry": "skills/seedhub-baidu/SKILL.md",
       "files": [
         "SKILL.md",
         "config.example.json",
         "references/site-map.md",
+        "scripts/find_baidu.py",
         "scripts/seedhub_baidu.py"
       ]
     },
