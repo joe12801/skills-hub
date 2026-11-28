@@ -19,6 +19,28 @@ cd skills-hub
 
 默认装到 `${CODEBUDDY_SKILLS_DIR:-$HOME/.codebuddy/skills}`，可用环境变量改。新技能通常需要重启会话后才会出现在可用技能列表里。
 
+## 打包成 .skill 上传
+
+想把技能分发给别人（或在 WorkBuddy 里上传安装），打成 `.skill` 包：
+
+```bash
+python3 scripts/pack_skill.py oci-tenant-lookup   # 打一个 → dist/oci-tenant-lookup.skill
+python3 scripts/pack_skill.py --all               # 全量打包
+python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
+```
+
+`.skill` 就是 zip（包内以 `<技能名>/` 为根，附一个 `_meta.json`），解压到技能目录即可用。
+
+打包前会做强校验，**任一项不过直接拒绝出包**：
+
+| 校验 | 说明 |
+|---|---|
+| frontmatter | 必须有 `name` 和 `description`，且 `name` 与目录名一致 |
+| 真实凭据 | `assets/config.json` 自动排除，不会入包 |
+| 敏感信息 | GitHub PAT、CF Token、私钥、OpenAI key 等命中即失败 |
+| 硬编码路径 | `C:/Users/xxx`、`/home/xxx` 这类本机路径会导致别人装上就跑不起来 |
+| 语法 | 所有 `.py` 必须能通过 `compile()` |
+
 ## 技能清单
 
 ### 网盘与资源

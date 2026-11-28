@@ -47,8 +47,10 @@ import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-SDK = r'C:/Users/Administrator/AppData/Local/Temp/oci_sdk'
-if os.path.isdir(SDK):
+# oci SDK 可能没装进当前解释器，用环境变量指定其目录（不要把本机路径写死，
+# 否则换台机器就 import 失败）
+SDK = os.environ.get('OCI_SDK_PATH', '')
+if SDK and os.path.isdir(SDK):
     sys.path.insert(0, SDK)
 
 import oci
