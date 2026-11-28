@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 20,
+  "count": 21,
   "skills": [
     {
       "name": "cert-renew-cronfix",
@@ -239,7 +239,7 @@
     {
       "name": "workbuddy-linux-headless",
       "path": "skills/workbuddy-linux-headless",
-      "description": "",
+      "description": "在没有桌面环境的 Linux 服务器（headless VPS、ARM 小主机、NAS）上安装 WorkBuddy 桌面版，并用 Xvfb + x11vnc 提供可远程操作的图形界面。当用户说「给这台服务器装 WorkBuddy」「装 workbuddy-linux」「服务器上跑 WorkBuddy」「无桌面的机器要图形界面」，或 WorkBuddy 报 Missing X server、窗口全黑、GPU process isn't usable、Xvfb 段错误时使用。",
       "entry": "skills/workbuddy-linux-headless/SKILL.md",
       "files": [
         "SKILL.md",
@@ -249,6 +249,19 @@
         "scripts/install-login-browser.sh",
         "scripts/install-workbuddy-headless.sh",
         "scripts/remote.py"
+      ]
+    },
+    {
+      "name": "workbuddy-linux-install",
+      "path": "skills/workbuddy-linux-install",
+      "description": "在已有图形会话（VNC/远程桌面/XFCE/GNOME）的 Linux 服务器上，从官方源安装并配置腾讯 WorkBuddy 中国版桌面端，装完能长期稳定自启。当用户说「给服务器装 WorkBuddy」「Linux 上装 workbuddy」「官网下载页没有 Linux 版」，或遇到 Running as root without --no-sandbox is not supported、Missing X server or $DISPLAY、VNC 里看不到窗口、每次重启都要手动开、想用包内 CLI 时使用。机器完全没有桌面需先用 Xvfb 搭虚拟屏的，用 workbuddy-linux-headless，不要用本技能。",
+      "entry": "skills/workbuddy-linux-install/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "references/troubleshooting.md",
+        "scripts/install-cli.sh",
+        "scripts/install-workbuddy.sh",
+        "scripts/setup-desktop-user.sh"
       ]
     },
     {
