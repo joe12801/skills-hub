@@ -25,6 +25,11 @@ import sys
 import time
 import zipfile
 
+try:
+    import yaml
+except ImportError:  # pragma: no cover
+    sys.exit("需要 pyyaml: python -m pip install pyyaml")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 SKILLS_DIR = os.path.join(REPO, 'skills')
@@ -57,19 +62,31 @@ def die(msg, code=1):
 
 
 def read_frontmatter(path):
-    """极简 frontmatter 解析：只取顶层 key: value，够校验用。"""
-    meta = {}
+    """用真实 YAML 解析 frontmatter。
+
+    早期版本用"逐行 partition(':')"的极简解析，会漏掉一个致命问题：
+    description 未加引号、正文里又出现半角 ": "（如"触发词: 查IP"）时，
+    标准 YAML 解析器直接报 mapping values are not allowed here，
+    而极简解析照样返回正常 dict —— 包能打出来，上传后卡片却是空的。
+    所以必须用 yaml.safe_load，与平台侧解析行为保持一致。
+    """
     with open(path, encoding='utf-8') as fh:
-        lines = fh.read().splitlines()
-    if not lines or lines[0].strip() != '---':
-        return meta
-    for line in lines[1:]:
-        if line.strip() == '---':
-            break
-        if ':' in line and not line.startswith((' ', '\t')):
-            k, _, v = line.partition(':')
-            meta[k.strip()] = v.strip()
-    return meta
+        text = fh.read()
+    if not text.startswith('---'):
+        raise ValueError('SKILL.md 开头不是 ---（没有 frontmatter）')
+    end = text.find('\n---', 3)
+    if end < 0:
+        raise ValueError('frontmatter 缺少闭合的 ---')
+    meta = yaml.safe_load(text[3:end])
+    if not isinstance(meta, dict):
+        raise ValueError('frontmatter 不是 YAML 字典')
+    out = {}
+    for k, v in meta.items():
+        if isinstance(v, dict):
+            out[k] = {kk: ('' if vv is None else str(vv)) for kk, vv in v.items()}
+        else:
+            out[k] = '' if v is None else str(v)
+    return out
 
 
 def collect_files(skill_dir):
@@ -100,7 +117,15 @@ def validate(skill_name):
     if not os.path.isfile(skill_md):
         return False, ['缺少 SKILL.md'], warns
 
-    meta = read_frontmatter(skill_md)
+    try:
+        meta = read_frontmatter(skill_md)
+    except Exception as e:
+        hint = ''
+        if 'mapping values' in str(e):
+            hint = ('（最常见原因：description 等长字段没加引号，正文里又出现半角 ": "，'
+                    '比如"触发词: 查IP"，把整行用双引号包起来即可）')
+        return False, ['frontmatter 不是合法 YAML: %s%s' % (e, hint)], warns
+
     if not meta.get('name'):
         errs.append('SKILL.md frontmatter 缺 name')
     elif meta['name'] != skill_name:
@@ -110,10 +135,16 @@ def validate(skill_name):
     elif len(meta['description']) < 30:
         warns.append('description 偏短（%d 字），助手可能判断不准何时该用' % len(meta['description']))
 
-    # WorkBuddy 技能市场导入需要的字段，缺了卡片显示会不正常
-    if not meta.get('display_name'):
+    # 展示用字段允许放顶层，也允许收在 metadata 下（两种写法平台都认）
+    md = meta.get('metadata') or {}
+    md = md if isinstance(md, dict) else {}
+
+    def pick(key):
+        return str(meta.get(key) or md.get(key) or '')
+
+    if not pick('display_name'):
         warns.append('缺 display_name（技能市场卡片标题，建议补）')
-    if not meta.get('description_en'):
+    if not pick('description_en'):
         warns.append('缺 description_en（英文描述，市场列表英文环境会空着）')
 
     # CRLF 会让 frontmatter 解析失败，必须 LF
@@ -178,7 +209,13 @@ def pack(skill_name, out_dir):
     skill_dir = os.path.join(SKILLS_DIR, skill_name)
     os.makedirs(out_dir, exist_ok=True)
     meta = read_frontmatter(os.path.join(skill_dir, 'SKILL.md'))
-    version = meta.get('version', '1.0.0')
+    md = meta.get('metadata') or {}
+    md = md if isinstance(md, dict) else {}
+
+    def pick(key, default=''):
+        return str(meta.get(key) or md.get(key) or default)
+
+    version = pick('version', '1.0.0')
 
     out_path = os.path.join(out_dir, '%s.skill' % skill_name)
     files = collect_files(skill_dir)
@@ -186,11 +223,11 @@ def pack(skill_name, out_dir):
     # 包内一律以 <skill-name>/ 为根，解压即得完整目录
     manifest = {
         'name': skill_name,
-        'displayName': meta.get('display_name', skill_name),
+        'displayName': pick('display_name', skill_name),
         'version': version,
-        'description': meta.get('description', ''),
-        'descriptionEn': meta.get('description_en', ''),
-        'license': meta.get('license', ''),
+        'description': pick('description'),
+        'descriptionEn': pick('description_en'),
+        'license': pick('license'),
         'packedAt': int(time.time() * 1000),
         'fileCount': len(files),
     }
