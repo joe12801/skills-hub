@@ -219,13 +219,15 @@
     {
       "name": "seedhub-quark",
       "path": "skills/seedhub-quark",
-      "description": "给一个片名（或直接给一条夸克分享链接），搜出夸克网盘的分享资源，验证内容后挑一条最省事的（优先小体积 1080p），返回一条可直接在 nPlayer / VLC / PotPlayer / IINA 里播放的 https 直链。全程免登录、免 Cookie、免转存，只用 Python 标准库。当用户说\"找夸克网盘链接\"、\"夸克资源\"、\"给我一条能播的链接\"、\"这条夸克分享能不能播\"、\"用播放器播网盘里的片\"时使用。触发词：夸克网盘、夸克链接、pan.quark.cn、夸克资源、夸克直链、播放地址、m3u8、给我一条链接。",
+      "description": "给一个片名（或直接给一条分享链接），搜出网盘资源，验证内容后挑一条最省事的（优先小体积 1080p），返回一条可直接在 nPlayer / VLC / PotPlayer / IINA 里播放的 https 直链。双通道：夸克全程免登录给转码流；百度复用本机 bdpan CLI 登录态给原画 dlink，都不需要转存。当用户说\"找夸克网盘链接\"、\"夸克资源\"、\"给我一条能播的链接\"、\"这条分享能不能播\"、\"用播放器播网盘里的片\"、\"百度网盘直链\"时使用。触发词：夸克网盘、夸克链接、pan.quark.cn、夸克资源、夸克直链、百度网盘、百度直链、dlink、播放地址、m3u8、给我一条链接。",
       "entry": "skills/seedhub-quark/SKILL.md",
       "files": [
         "SKILL.md",
         "references/quark-api.md",
+        "references/baidu-api.md",
         "scripts/find_quark.py",
-        "scripts/quark_direct.py"
+        "scripts/quark_direct.py",
+        "scripts/bd_direct.py"
       ]
     },
     {
