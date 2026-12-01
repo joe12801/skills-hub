@@ -1,36 +1,53 @@
 ---
 name: seedhub-quark
-description: 给一个片名（或直接给一条夸克分享链接），搜出夸克网盘的分享资源，验证内容后挑一条最省事的（优先小体积 1080p），返回一条可直接在 nPlayer / VLC / PotPlayer / IINA 里播放的 https 直链。全程免登录、免 Cookie、免转存，只用 Python 标准库。当用户说"找夸克网盘链接"、"夸克资源"、"给我一条能播的链接"、"这条夸克分享能不能播"、"用播放器播网盘里的片"时使用。触发词：夸克网盘、夸克链接、pan.quark.cn、夸克资源、夸克直链、播放地址、m3u8、给我一条链接。
-display_name: 影视找夸克网盘（免登录直链）
-description_zh: 给片名或夸克分享链接，搜资源 → 验内容 → 挑一条小体积 1080p → 回一条能直接播放的 https 地址。免登录，不用 Cookie。
-description_en: Given a title or a Quark share URL, find and verify Quark Netdisk shares, then return one small 1080p playable https URL. No login, no cookies.
+description: 给一个片名（或直接给一条分享链接），搜出网盘资源，验证内容后挑一条最省事的（优先小体积 1080p），返回一条可直接在 nPlayer / VLC / PotPlayer / IINA 里播放的 https 直链。双通道：夸克全程免登录给转码流；百度复用本机 bdpan CLI 登录态给原画 dlink，都不需要转存。当用户说"找夸克网盘链接"、"夸克资源"、"给我一条能播的链接"、"这条分享能不能播"、"用播放器播网盘里的片"、"百度网盘直链"时使用。触发词：夸克网盘、夸克链接、pan.quark.cn、夸克资源、夸克直链、百度网盘、百度直链、dlink、播放地址、m3u8、给我一条链接。
+display_name: 影视网盘直链（夸克免登录 / 百度原画）
+description_zh: 给片名或分享链接，搜资源 → 验内容 → 挑一条小体积 1080p → 回一条能直接播放的 https 地址。夸克免登录，百度走 bdpan 登录态，都不用转存。
+description_en: Given a title or a share URL, find and verify Netdisk shares, then return one small 1080p playable https URL. Quark needs no login; Baidu reuses the local bdpan session. No transfer needed either way.
 metadata:
-  version: 1.0.0
+  version: 1.1.0
   tags:
     - 影视
     - 网盘
     - 夸克网盘
+    - 百度网盘
     - 直链
 ---
 
-# 影视找夸克网盘 → 一条能播的链接
+# 影视网盘直链 → 一条能播的链接
 
-> 配套技能 `seedhub-baidu` 的夸克版本。区别是：百度那条路要**转存到你自己网盘**，夸克这条路**完全免登录**——拿到的是分享态转码流，直接能播。
+两条通道，按网盘选：
+
+| | 夸克 | 百度 |
+|---|---|---|
+| 登录 | **免登录** | 要本机 bdpan 已登录 |
+| 转存 | 不要 | **不要** |
+| 画质 | 转码流（约 720p） | **原画** |
+| 有效期 | 约 3 小时 | 约 8 小时 |
+| 脚本 | `quark_direct.py` | `bd_direct.py` |
+
+> 配套技能 `seedhub-baidu` 的区别：那个要**转存到你自己网盘**才能下。这两个通道都不转存。
 
 两步：**搜候选 → 验证并挑一条**。默认只交付**一条**链接。
 
 ```bash
-# 场景一：只知道片名
+# 场景一：只知道片名（夸克，免登录）
 python {baseDir}/scripts/find_quark.py "沙丘2" --json > /tmp/c.json
 python {baseDir}/scripts/quark_direct.py stdin --one --first < /tmp/c.json
 
-# 场景二：用户直接给了分享链接
+# 场景二：用户直接给了夸克分享链接
 python {baseDir}/scripts/quark_direct.py "https://pan.quark.cn/s/7186c279bacf" --one
+
+# 场景三：百度网盘（原画，要 bdpan 已登录）
+python {baseDir}/scripts/bd_direct.py pick /电影            # 目录里挑一条
+python {baseDir}/scripts/bd_direct.py link "/电影/沙丘.mp4"  # 指定文件
 ```
 
 ## 交付格式（重要）
 
 **只回一条链接**，前面加一行说明就够了。不要贴一堆候选、不要把表格塞给用户。
+
+夸克（转码流）：
 
 ```
 沙丘2 1080p，播放流 275MB：
@@ -38,7 +55,15 @@ python {baseDir}/scripts/quark_direct.py "https://pan.quark.cn/s/7186c279bacf" -
 https://video-play-h-share-preview-zb.drive.quark.cn/.../media.m3u8?auth_key=...
 ```
 
-然后补一句"约 3 小时后失效，重跑命令可刷新"。就这样。
+百度（原画）：
+
+```
+沙丘 1080P，原画 1.8GB：
+
+https://d.pcs.baidu.com/file/...&access_token=...
+```
+
+然后补一句有效期（夸克约 3 小时 / 百度约 8 小时），重跑命令可刷新。就这样。
 
 ## 阶段一：搜候选
 
@@ -103,6 +128,72 @@ QUARK_COOKIE='...' python {baseDir}/scripts/quark_direct.py "<链接>" save --cl
 
 `--clean` 会在拿到链接后自动删掉转存件，不占你空间。**除非用户明确说要原画，否则不要走这条路**——转存慢、占空间，而播放流对"看片"这个需求完全够用。
 
+## 百度通道：原画直链，也不转存
+
+用的是 `bdpan` CLI 的登录态，**不需要 Cookie**。原理是它的 access_token 存在本地且能直接调官方开放平台：
+
+```
+~/.config/bdpan/config.json  → auth.access_token = "enc:v1:..."（AES-GCM 加密）
+~/.config/bdpan/.token_key   → 64 位 hex 密钥
+```
+
+```bash
+python {baseDir}/scripts/bd_direct.py whoami            # 确认登录态
+python {baseDir}/scripts/bd_direct.py ls / --video      # 列视频
+python {baseDir}/scripts/bd_direct.py pick /电影         # 挑一条小体积 1080p
+python {baseDir}/scripts/bd_direct.py link "/电影/沙丘.mp4" --json
+```
+
+### 核心坑：dlink 必须追加 access_token
+
+`filemetas` 返回的 dlink **直接请求是废的**：
+
+```
+403 {"error_code":31045,"error_msg":"user not exists"}
+```
+
+**必须在末尾追加 `&access_token=<token>`**，追加后：
+
+```
+d.pcs.baidu.com → 302 → bdbl-cm00.baidupcs.com (CDN) → 206 video/mp4
+```
+
+实测拿到的数据块首字节是 `ftypM4V `，是真视频不是错误页。其它修法全部无效，别浪费时间：加 `Referer`、换 host 到 `pcs.baidu.com`、改 `chkbd=1` —— 都还是 403。
+
+### UA 兼容性
+
+| UA | 结果 |
+|---|---|
+| `pan.baidu.com` / `VLC` / `nPlayer` / `okhttp` | ✅ 200 / 206 |
+| `Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)` | ❌ 403 `31326`（防盗链） |
+
+播放器 UA 全过，**只有伪装成 iPhone Safari 的会被拦**。所以别用浏览器打开验证，播放器直接粘就行。
+
+### 官方 API 能力边界（别试那些不存在的）
+
+| 接口 | 结论 |
+|---|---|
+| `xpan/file?method=list` | ✅ 全盘可列 |
+| `xpan/multimedia?method=filemetas&dlink=1` | ✅ 出 dlink，8h |
+| `xpan/file?method=streaming` | ❌ `errno 2` / `31023`；`M3U8_AUTO_720` 给 `errno 133` + 广告 token（要会员） |
+| `xpan/share?method=list` | ⚠️ 端点存在但提取码过不去（`-9`），`pwd`/`passwd`/`spwd` 三种参数都无效 |
+| `xpan/share?method=transfer` | ❌ `errno 2` |
+| `pcs/file?method=download` | ❌ 404 已下线 |
+
+所以百度这条路**只管自己网盘里的文件**，别人的分享过不去。要处理百度分享，只能用转存（`seedhub-baidu`）或 MCP 连接器的 `file_sharelink_*`。
+
+### 字段名不一致的坑
+
+`filemetas` 返回 `filename`，`file/list` 返回 `server_filename`。脚本里已用 `fname()` 统一。
+
+### Windows Git Bash 的坑
+
+传 `/` 开头的路径时，Git Bash 会把它改写成 `C:/Program Files/Git`，导致 `errno -7`。加环境变量：
+
+```bash
+MSYS_NO_PATHCONV=1 python {baseDir}/scripts/bd_direct.py ls / --video
+```
+
 ## 播放地址的三个特征
 
 1. **约 3 小时过期**（`auth_key` 里 `x-ttl=10800`）。不是永久外链，不能分发给别人长期用。
@@ -129,7 +220,25 @@ curl -g -s -o /dev/null -w "%{http_code}\n" "$URL"
 | `--match 筛掉了（该分享有 N 个视频）` | 是筛选词不匹配，不是没资源。换词或去掉 `--match` |
 | `还在转码，稍后重试` | 分享者刚上传，夸克还没转完。等几分钟 |
 | 登录后页面有 `debugger` 反调试 | 只影响浏览器，不影响接口调用 |
+| 百度 `403 31045 user not exists` | dlink 没追加 `&access_token=`。这是最常见的一错 |
+| 百度 `403 31326 hitcode:119` | UA 伪装成了 iPhone Safari。换播放器 UA |
+| 百度 `errno -7` | Git Bash 把 `/` 路径改写了。加 `MSYS_NO_PATHCONV=1` |
+| 百度 token 解密失败 | bdpan 重新登录：跑 skill 目录下的 `scripts/login.sh` |
 
 ## 依赖
 
-只用 Python 标准库，无需 `pip install`。Windows / macOS / NAS 上都能直接跑。
+夸克通道只用 Python 标准库，无需 `pip install`。
+
+百度通道需要 `cryptography`（解密 bdpan 的 token）：
+
+```bash
+pip install cryptography
+```
+
+以及 `bdpan` CLI 已登录：
+
+```bash
+npx skills add https://github.com/baidu-netdisk/bdpan-storage/skills --skill baidu-drive
+```
+
+Windows / macOS / NAS 上都能跑（bdpan CLI 的 Windows 原生支持有限，优先 WSL）。
