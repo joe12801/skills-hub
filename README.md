@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **23** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **24** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -54,6 +54,7 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | [`quark-to-baidu`](skills/quark-to-baidu) | 把夸克网盘的资源搬运到百度网盘：整目录/单文件/分享链接三种来源，自动下载+上传，支持断点续跑、同名跳过、失败重试。 |
 | [`lovebits-netdisk`](skills/lovebits-netdisk) | 在 lovebits.uk（小小千）资源站登录、按片名搜索并提取百度网盘链接，再经百度网盘连接器转存到本人网盘、清洗文件名、生成手机可识别的分享短链。 |
 | [`seedhub-baidu`](skills/seedhub-baidu) | 给片名，查 DuckDuckGo HTML 端点（摘要里自带百度网盘链接与提取码，无需浏览器、不受 Cloudflare 影响），验证文件内容后转存到当天日期目录（/YYYY/MM/DD）、生成永久分享短链。附百度网盘接口的真实坑：`errno:0` 不代表内容正确。 |
+| [`seedhub-quark`](skills/seedhub-quark) | 给片名或夸克分享链接，搜出夸克网盘资源 → 验证内容 → 挑一条小体积 1080p → 返回一条能直接粘进 nPlayer / VLC 的 https 播放地址（HLS `.m3u8`）。全程免登录、免 Cookie、免转存，只用 Python 标准库。含免登录边界实测：`video_preview` 可播，`file/download`、`/file/play`、`sharepage/save` 全部 401；转码流约 3 小时过期。 |
 
 ### 飞牛 fnOS / NAS
 
