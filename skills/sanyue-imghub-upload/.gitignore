@@ -1,0 +1,12 @@
+# 真实凭据，绝不入库
+config.json
+assets/config.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# 运行时产物
+*.part
+*.log

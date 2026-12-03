@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **24** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **25** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -55,6 +55,8 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | [`lovebits-netdisk`](skills/lovebits-netdisk) | 在 lovebits.uk（小小千）资源站登录、按片名搜索并提取百度网盘链接，再经百度网盘连接器转存到本人网盘、清洗文件名、生成手机可识别的分享短链。 |
 | [`seedhub-baidu`](skills/seedhub-baidu) | 给片名，查 DuckDuckGo HTML 端点（摘要里自带百度网盘链接与提取码，无需浏览器、不受 Cloudflare 影响），验证文件内容后转存到当天日期目录（/YYYY/MM/DD）、生成永久分享短链。附百度网盘接口的真实坑：`errno:0` 不代表内容正确。 |
 | [`seedhub-quark`](skills/seedhub-quark) | 给片名或分享链接，搜出网盘资源 → 验证内容 → 挑一条小体积 1080p → 返回一条能直接粘进 nPlayer / VLC 的 https 播放地址。**双通道**：夸克全程免登录给 HLS `.m3u8` 转码流（约 3h）；百度复用本机 `bdpan` CLI 登录态给**原画** dlink（约 8h）。两条都不转存。含两家的实测边界：夸克 `video_preview` 可播而 `file/download` 全 401；百度 dlink 必须追加 `&access_token=` 否则 403 `31045`，加完才 `302→CDN→206 video/mp4`。 |
+
+| [`sanyue-imghub-upload`](skills/sanyue-imghub-upload) | 把文件传到自建 Sanyue ImgHub（CloudFlare-ImgBed）图床：≤20MB 走单请求，更大自动按 16MB 分块上传并合并；支持指定目录、命名策略、渠道名，传完用 SHA256 回验，附后台容量/目录/删除。含两个实测坑：鉴权只认 `authCode` 请求头（带 `Authorization` 必 401）；分块 `uploadChannel` 写 `default` 会让合并阶段 500。 |
 
 ### 飞牛 fnOS / NAS
 

@@ -1,0 +1,7 @@
+{
+  "base_url": "https://your-imghub.example.com",
+  "auth_code": "上传密码",
+  "admin_user": "后台用户名",
+  "admin_password": "后台密码",
+  "default_folder": ""
+}

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 24,
+  "count": 25,
   "skills": [
     {
       "name": "cert-renew-cronfix",
@@ -201,6 +201,19 @@
         "scripts/quark_qr_login.py",
         "scripts/selftest.py",
         "scripts/transfer.py"
+      ]
+    },
+    {
+      "name": "sanyue-imghub-upload",
+      "path": "skills/sanyue-imghub-upload",
+      "description": "把文件上传到自建的 Sanyue ImgHub（CloudFlare-ImgBed）图床/文件床：小文件走单请求、超过 20MB 自动分块上传并合并，支持指定目录、命名策略、渠道选择、上传后 SHA256 回验，以及后台容量/目录列举/删除等管理操作。当用户说「上传到图床」「传到 ImgHub」「扔到 cfdrive」「把这个 apk / zip / 图片传到图床」「大文件分块上传」「图床后台看下容量」「删掉图床上那个文件」时使用。含两个必踩的坑：上传只认 authCode 请求头（带 Authorization 一定 401）；分块上传的 uploadChannel 传 default 会让合并阶段 500。",
+      "entry": "skills/sanyue-imghub-upload/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "README.md",
+        "config.example.json",
+        "references/api.md",
+        "scripts/sanyue_upload.py"
       ]
     },
     {
