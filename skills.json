@@ -288,7 +288,8 @@
       "files": [
         "SKILL.md",
         "scripts/ask.py",
-        "scripts/config.example.json"
+        "scripts/config.example.json",
+        "scripts/setup_models.py"
       ]
     },
     {
