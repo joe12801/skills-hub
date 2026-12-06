@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 27,
+  "count": 28,
   "skills": [
     {
       "name": "cert-renew-cronfix",
@@ -41,6 +41,16 @@
         "scripts/mirror-to-acr.sh",
         "scripts/verify-digests.sh",
         "scripts/templates/build-push.yml"
+      ]
+    },
+    {
+      "name": "env-bootstrap",
+      "path": "skills/env-bootstrap",
+      "description": "在新沙箱/新会话里一键初始化云电脑环境：从 GitHub 拉取所有 skill、配置第三方模型、搭建 Tailscale+VNC 桌面。触发词：初始化云电脑环境、重装环境、拉 skill、bootstrap。",
+      "entry": "skills/env-bootstrap/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "scripts/bootstrap.py"
       ]
     },
     {
