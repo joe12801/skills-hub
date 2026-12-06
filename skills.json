@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 26,
+  "count": 27,
   "skills": [
     {
       "name": "cert-renew-cronfix",
@@ -342,6 +342,17 @@
         "scripts/setup-warp-linux.sh",
         "scripts/setup-warp-windows.ps1",
         "scripts/warp-doctor.sh"
+      ]
+    },
+    {
+      "name": "sandbox-tailscale-ssh",
+      "path": "skills/sandbox-tailscale-ssh",
+      "description": "在无 systemd、无 /dev/net/tun 的云沙箱/Linux 容器中，用 Tailscale + sshd 搭建远程 SSH 访问通道，让用户从自己电脑连接并交互。当用户要求「远程连接这台云电脑」「配置 SSH」「Tailscale 组网」「内网穿透 SSH」「从本地连沙箱」「恢复掉线的 SSH」时使用。含用户态网络模式、端口转发、休眠唤醒后恢复、故障排查。",
+      "entry": "skills/sandbox-tailscale-ssh/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "scripts/setup_tailscale_ssh.sh",
+        "references/tailscale-concepts.md"
       ]
     }
   ]
