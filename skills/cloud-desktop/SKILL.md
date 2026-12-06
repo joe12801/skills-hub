@@ -35,7 +35,8 @@ description_en: "Build a Tailscale-accessible VNC virtual desktop in the sandbox
 ### 容器重建后恢复（用户说"掉线了/连不上了"）
 1. 运行 `bash <skill-directory>/scripts/restore.sh`
 2. 它会用 `backup/tailscaled.state` 里的凭证自动登录，无需用户授权
-3. 把新的 Tailscale IP 和 VNC 地址发用户（IP 可能变）
+3. 若主备份 state 丢失，脚本自动从 `/workspace/cloud-backup/` 的冗余包恢复（同样免授权），无需人工介入
+4. 把新的 Tailscale IP 和 VNC 地址发用户（IP 可能变）
 
 ## 关键知识（踩过的坑）
 
@@ -46,6 +47,7 @@ description_en: "Build a Tailscale-accessible VNC virtual desktop in the sandbox
 5. **下载慢/502**：Tailscale 包 41MB，这个环境网络不稳，`setup.sh` 带 6 次重试；备份目录有 deb 安装包可免下载。
 6. **持久化边界**：只有 `/root/.codebuddy/` 和 `/workspace` 跨容器重建持久化。所以备份必须放在 `<skill-directory>/backup/`（在 .codebuddy 下），**不要放 `/var/lib/tailscale`**（会被清空）。
 7. **state 凭证识别**：`tailscaled.state` 里登录凭证在 `_profiles` 字段（base64），有它才能免授权。没有则必须重新授权。
+8. **双层备份兜底**：凭证有两层。主备份在 `<skill-directory>/backup/`（.codebuddy 内，随沙箱持久）；冗余备份是 `/workspace/cloud-backup/sensitive-config-*.tar.gz`（权限 600，含凭证 + models.json + config.json + deb 安装包）。`restore.sh` 若发现主备份 state 丢失，会自动从冗余包取最新的一个恢复，仍免授权。测试过可正常拉起。**arball 含明文凭证，绝不可上传公开仓库或外传**；发布 skill 时只推脚本和 SKILL.md，不要推 backup/ 或冗余包。
 
 ## 连接信息模板
 
@@ -59,15 +61,6 @@ VNC 地址     : 100.x.x.x:5900 (无密码)
 ```
 
 用户用 Tailscale 客户端连入后，用 VNC Viewer 等连 `IP:5900`。
-
-## 备份目录说明
-
-`backup/` 目录存放**用户自己的** Tailscale 登录凭证（tailscaled.state）和安装包（deb），**不含在发布包里**（凭证不能分发）。首次使用流程：
-1. 跑 `setup.sh` 完成授权
-2. 跑 `backup.sh` 生成自己的凭证备份到 `backup/`
-3. 之后容器重建才能用 `restore.sh` 免授权恢复
-
-如果用户已有备份，把它放到 `<skill-directory>/backup/` 下即可。
 
 ## 注意
 

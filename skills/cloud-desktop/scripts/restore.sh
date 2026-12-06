@@ -16,6 +16,38 @@ if [ ! -c /dev/net/tun ]; then
 fi
 [ -c /dev/net/tun ] && echo "[OK] TUN 设备就绪" || echo "[!] TUN 缺失，将用 userspace 模式"
 
+# 1.5 兜底：主备份(backup/)丢失时，从 /workspace/cloud-backup 的敏感包恢复
+#     包内路径以 /root/.codebuddy 为根: models.json / skills/.../config.json / skills/cloud-desktop/backup/*
+WS_BK="/workspace/cloud-backup"
+if [ ! -f "$BK/tailscaled.state" ] && [ -d "$WS_BK" ]; then
+  ARCHIVE=$(ls -t "$WS_BK"/sensitive-config-*.tar.gz 2>/dev/null | head -1)
+  if [ -n "$ARCHIVE" ]; then
+    echo "[*] 主备份缺失，尝试从冗余包恢复: $(basename "$ARCHIVE")"
+    TMPD=$(mktemp -d)
+    tar -xzf "$ARCHIVE" -C "$TMPD" 2>/dev/null
+    if [ -f "$TMPD/skills/cloud-desktop/backup/tailscaled.state" ]; then
+      cp "$TMPD/skills/cloud-desktop/backup/tailscaled.state" "$BK/tailscaled.state"
+      chmod 600 "$BK/tailscaled.state"
+      echo "[OK]   Tailscale 凭证已恢复"
+    fi
+    cp "$TMPD"/skills/cloud-desktop/backup/tailscale_*.deb "$BK/" 2>/dev/null || true
+    if [ -f "$TMPD/models.json" ]; then
+      cp "$TMPD/models.json" /root/.codebuddy/models.json && chmod 600 /root/.codebuddy/models.json
+      echo "[OK]   models.json 已恢复"
+    fi
+    if [ -f "$TMPD/skills/third-party-model/scripts/config.json" ]; then
+      mkdir -p /root/.codebuddy/skills/third-party-model/scripts
+      cp "$TMPD/skills/third-party-model/scripts/config.json" /root/.codebuddy/skills/third-party-model/scripts/config.json
+      chmod 600 /root/.codebuddy/skills/third-party-model/scripts/config.json
+      echo "[OK]   第三方模型 config.json 已恢复"
+    fi
+    rm -rf "$TMPD"
+    [ -f "$BK/tailscaled.state" ] && echo "[OK] 冗余包恢复完成" || echo "[!] 冗余包中无 Tailscale 凭证"
+  else
+    echo "[!] 主备份缺失且未找到冗余包，需走完整安装授权流程"
+  fi
+fi
+
 # 2. 恢复登录凭证（免授权的关键）
 mkdir -p /var/lib/tailscale
 if [ -f "$BK/tailscaled.state" ]; then
