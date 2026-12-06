@@ -17,6 +17,19 @@
       ]
     },
     {
+      "name": "cloud-desktop",
+      "path": "skills/cloud-desktop",
+      "description": "在沙箱容器里搭建可通过 Tailscale 远程连接的 VNC 虚拟桌面（Xvfb + openbox + x11vnc + Chrome），并处理容器休眠重建后的免授权恢复。当用户说'搭云电脑''远程连桌面''VNC''Tailscale 连进来''桌面掉线了''恢复桌面''连进沙箱操作'时使用。含首次安装授权、凭证备份、一键恢复三个流程。",
+      "entry": "skills/cloud-desktop/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "scripts/backup.sh",
+        "scripts/desktop.sh",
+        "scripts/restore.sh",
+        "scripts/setup.sh"
+      ]
+    },
+    {
       "name": "container-registry-publish",
       "path": "skills/container-registry-publish",
       "description": "把同一个 Docker 镜像以多架构 manifest 发布到 GHCR、Docker Hub 与阿里云 ACR：修 Dockerfile 运行时依赖（Node.js / PySocks / 非 root / HEALTHCHECK）、.dockerignore 白名单、buildx 双架构、GitHub Actions 用 secrets 分别登录三个 registry、验证三处 digest 一致。含阿里云 ACR 新版个人版域名、命名空间、provenance attestation 被拒等真实坑。当用户说「做成 docker 镜像传 github/dockerhub」「镜像推到阿里云」「ACR 登录 unauthorized / unknown manifest class」「多架构 manifest」「镜像同时推多个仓库」时使用。与 gha-docker-deploy 的分工：那个管 workflow 编排与自托管部署，本技能只管 registry 侧的登录、发布与兼容。",
@@ -342,17 +355,6 @@
         "scripts/setup-warp-linux.sh",
         "scripts/setup-warp-windows.ps1",
         "scripts/warp-doctor.sh"
-      ]
-    },
-    {
-      "name": "sandbox-tailscale-ssh",
-      "path": "skills/sandbox-tailscale-ssh",
-      "description": "在无 systemd、无 /dev/net/tun 的云沙箱/Linux 容器中，用 Tailscale + sshd 搭建远程 SSH 访问通道，让用户从自己电脑连接并交互。当用户要求「远程连接这台云电脑」「配置 SSH」「Tailscale 组网」「内网穿透 SSH」「从本地连沙箱」「恢复掉线的 SSH」时使用。含用户态网络模式、端口转发、休眠唤醒后恢复、故障排查。",
-      "entry": "skills/sandbox-tailscale-ssh/SKILL.md",
-      "files": [
-        "SKILL.md",
-        "scripts/setup_tailscale_ssh.sh",
-        "references/tailscale-concepts.md"
       ]
     }
   ]
