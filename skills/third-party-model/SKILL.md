@@ -5,6 +5,8 @@ license: MIT
 metadata:
   version: 1.0.0
   author: joe12801
+description_zh: "调用用户自带的第三方 OpenAI 兼容模型来处理任务，把推理消耗从平台转移到用户自己的模型额度（如签到免费额度），用于省平台积分或按用户要求用外部模型。触发词：第三方模型、用第三方、让 DeepSeek 跑、省钱模式、省 token、换模型跑、外部模型、free model。当用户要求用第三方模型、要求省钱/省 token、或明确指定让外部模型处理任务时使用；需要操作本地文件/工具的任务不适用。"
+description_en: "Call a user-provided OpenAI-compatible third-party model to offload inference to the user own model quota (e.g. free daily credits), saving platform credits. Trigger words: third-party model, use external model,省钱模式, save token, custom model. Use when the user asks to run tasks with an external model or save tokens; not for local file/tool tasks."
 ---
 
 # 第三方模型调用技能
