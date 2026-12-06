@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 25,
+  "count": 26,
   "skills": [
     {
       "name": "cert-renew-cronfix",
@@ -265,6 +265,17 @@
         "SKILL.md",
         "references/api.md",
         "scripts/panel.py"
+      ]
+    },
+    {
+      "name": "third-party-model",
+      "path": "skills/third-party-model",
+      "description": "调用用户自带的第三方 OpenAI 兼容模型来处理任务，把推理消耗从平台转移到用户自己的模型额度（如签到免费额度），用于省平台积分或按用户要求用外部模型。触发词：第三方模型、用第三方、让 DeepSeek 跑、省钱模式、省 token、换模型跑、外部模型、free model、自定义模型调用。当用户要求用第三方模型、要求省钱/省 token、或明确指定让外部模型处理任务时使用；需要操作本地文件/工具的任务不适用。",
+      "entry": "skills/third-party-model/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "scripts/ask.py",
+        "scripts/config.example.json"
       ]
     },
     {

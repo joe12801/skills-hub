@@ -1,0 +1,10 @@
+{
+  "_comment": "复制为 config.json 并填入真实值。权限建议 chmod 600。真实凭据不要提交到仓库（.gitignore 已排除 config.json）。也可用环境变量 THIRD_PARTY_MODEL_URL / THIRD_PARTY_API_KEY / THIRD_PARTY_MODEL_NAME 代替本文件。",
+  "name": "My Third Party Model",
+  "model": "deepseek-v4.1-flash",
+  "url": "https://your-provider.example.com/v1/chat/completions",
+  "api_key": "YOUR_API_KEY_HERE",
+  "max_tokens": 4096,
+  "temperature": 0.7,
+  "timeout": 120
+}
