@@ -12,6 +12,16 @@ description_en: "Bootstrap a fresh sandbox: pull skills from GitHub, configure t
 
 # 新沙箱环境一键初始化
 
+## 新会话第一件事（最重要）
+
+如果你在一个**全新空沙箱**里看到这份文档，环境还没初始化。第一件事就是自举 —— 把 `bootstrap.py` 从 GitHub raw 拉下来，它自包含、不依赖任何预装文件：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/joe12801/skills-hub/main/skills/env-bootstrap/scripts/bootstrap.py -o /tmp/bootstrap.py && python3 /tmp/bootstrap.py install
+```
+
+**触发语**：用户说"初始化云电脑环境""从 skills-hub 初始化""重装环境""新沙箱装一下"时，先跑上面这条 self-bootstrap，再按下面的流程继续。不要假设本地已经有 skill。
+
 ## 背景：为什么需要这个
 
 WorkBuddy 云端每个任务/会话的沙箱是**相互隔离**的。新建任务拿到的是一个**全新空沙箱**：没有之前装的 skill、没有 `models.json`、没有 Tailscale 凭证、`/workspace` 是空的。本 skill 用于在这种空环境里快速恢复整套"云电脑 + 第三方模型"工作流。
