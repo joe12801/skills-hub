@@ -19,8 +19,10 @@ description_en: "Build a Tailscale-accessible VNC virtual desktop in the sandbox
 |---|---|---|
 | **首次搭建** | `scripts/setup.sh` | 装 Tailscale + 生成授权链接 + 搭桌面。用户需点一次授权链接 |
 | **容器重建后恢复** | `scripts/restore.sh` | 用备份凭证免授权恢复 Tailscale + 桌面，无需用户操作 |
-| **只搭桌面** | `scripts/desktop.sh` | 仅起 Xvfb/openbox/x11vnc/Chrome，不动 Tailscale |
-| **更新备份** | `scripts/backup.sh` | 授权成功后调用，保存凭证和安装包 |
+| **只搭桌面** | `scripts/desktop.sh` | 仅起 Xvfb/openbox/x11vnc/Chrome，不动 Tailscale；若已装 WorkBuddy 会自动拉起并恢复登录态 |
+| **更新备份** | `scripts/backup.sh` | 授权成功后调用，保存 Tailscale 凭证和安装包 |
+| **备份 WorkBuddy 登录态** | `scripts/backup-workbuddy-login.sh` | 用户扫码登录 WorkBuddy 后调用，保存 keyblob/Cookies/用户数据到 `/workspace/cloud-backup/` |
+| **恢复 WorkBuddy 登录态** | `scripts/restore-workbuddy-login.sh` | 登录态丢失时从冗余包还原，免重新扫码 |
 
 `<skill-directory>` = 本 SKILL.md 所在目录。
 
@@ -48,6 +50,8 @@ description_en: "Build a Tailscale-accessible VNC virtual desktop in the sandbox
 6. **持久化边界**：只有 `/root/.codebuddy/` 和 `/workspace` 跨容器重建持久化。所以备份必须放在 `<skill-directory>/backup/`（在 .codebuddy 下），**不要放 `/var/lib/tailscale`**（会被清空）。
 7. **state 凭证识别**：`tailscaled.state` 里登录凭证在 `_profiles` 字段（base64），有它才能免授权。没有则必须重新授权。
 8. **双层备份兜底**：凭证有两层。主备份在 `<skill-directory>/backup/`（.codebuddy 内，随沙箱持久）；冗余备份是 `/workspace/cloud-backup/sensitive-config-*.tar.gz`（权限 600，含凭证 + models.json + config.json + deb 安装包）。`restore.sh` 若发现主备份 state 丢失，会自动从冗余包取最新的一个恢复，仍免授权。测试过可正常拉起。**arball 含明文凭证，绝不可上传公开仓库或外传**；发布 skill 时只推脚本和 SKILL.md，不要推 backup/ 或冗余包。
+9. **WorkBuddy 桌面端登录态**：装在 `/home/ubuntu/.workbuddy/`（ubuntu 用户下，Electron 不能 root 跑）。登录凭证核心是 `keyblob`（加密块）+ `device-id` + `local_storage/` + `app/session/`（含 Cookies）+ 用户数据目录。用 `backup-workbuddy-login.sh` 备份到 `/workspace/cloud-backup/workbuddy-login-*.tar.gz`（约 420K，权限 600）。`desktop.sh` 检测到 `keyblob` 丢失会自动从最新备份还原再拉起，免重新扫码。**扫码登录必须由用户本人完成**（微信/验证码，无 API 可代劳）；登录态备份含凭证，同样禁止外传或上公开仓库。
+10. **Chrome 在服务器上的启动坑**：`shell.openExternal`（WorkBuddy 点登录调浏览器）在服务器上常失败。原因：Chrome 配置目录 `~/.config/google-chrome` 不存在时，会崩在 `FATAL:base/path_service.cc:264 Failed to get the path for 1001`——这里的 1001 是 Chrome 内部 path key 枚举值，不是 uid。解决：先 `mkdir -p ~/.config/google-chrome/{Default,"Crash Reports"}` 并 chown 给目标用户。首次启动还要点掉「服务条款」「欢迎页」「登录 Chrome」三个引导弹窗，才会显示目标登录页。
 
 ## 连接信息模板
 

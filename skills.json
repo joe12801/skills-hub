@@ -26,7 +26,9 @@
         "scripts/backup.sh",
         "scripts/desktop.sh",
         "scripts/restore.sh",
-        "scripts/setup.sh"
+        "scripts/setup.sh",
+        "scripts/backup-workbuddy-login.sh",
+        "scripts/restore-workbuddy-login.sh"
       ]
     },
     {

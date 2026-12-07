@@ -2,6 +2,7 @@
 # 只搭 VNC 虚拟桌面（Xvfb + openbox + x11vnc + Chrome）
 # 用法: bash <skill>/scripts/desktop.sh
 set -u
+SKILL_DIR=$(cd "$(dirname "$0")/.." && pwd)
 RES=${DESKTOP_RES:-1280x800x24}
 
 echo "[*] 搭建虚拟桌面 ($RES)..."
@@ -25,3 +26,22 @@ if ! pgrep -f "google-chrome.*no-sandbox" >/dev/null 2>&1; then
   echo "[OK] Chrome 已启动"
 fi
 echo "[OK] 桌面完成，DISPLAY=:0"
+
+# 若已装 WorkBuddy 桌面端且未运行，自动拉起（容器重建/休眠恢复后）
+if [ -x /usr/local/bin/wb-workbuddy ]; then
+  WB=/home/ubuntu/.workbuddy
+  # 登录态丢失则从冗余包恢复（免重新扫码）
+  if [ ! -f "$WB/keyblob" ]; then
+    ARCHIVE=$(ls -t /workspace/cloud-backup/workbuddy-login-*.tar.gz 2>/dev/null | head -1)
+    if [ -n "$ARCHIVE" ]; then
+      echo "[*] WorkBuddy 登录态丢失，从冗余包恢复: $(basename "$ARCHIVE")"
+      bash "$SKILL_DIR/scripts/restore-workbuddy-login.sh" "$ARCHIVE" 2>&1 | tail -4
+    else
+      echo "[!] 登录态丢失且无备份，需重新扫码登录"
+    fi
+  fi
+  if ! pgrep -x workbuddy >/dev/null 2>&1; then
+    nohup /usr/local/bin/wb-workbuddy > /home/ubuntu/workbuddy-autostart.log 2>&1 &
+    echo "[OK] WorkBuddy 桌面端已拉起"
+  fi
+fi
