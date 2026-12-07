@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 28,
+  "count": 29,
   "skills": [
     {
       "name": "cert-renew-cronfix",
@@ -354,6 +354,24 @@
         "scripts/install-cli.sh",
         "scripts/install-workbuddy.sh",
         "scripts/setup-desktop-user.sh"
+      ]
+    },
+    {
+      "name": "xiaozhi-linux-ops",
+      "path": "skills/xiaozhi-linux-ops",
+      "description": "小智 AI（xiaozhi-linux）在嵌入式 Linux 设备上的部署、音频排障与关键词调优。当用户提到小智/xiaozhi 没声音、能听不能说、麦克风不工作、USB 声卡、PulseAudio/pactl、唤醒词、打断词、告别语、蓝牙音箱、systemd 自启，或要在随身 WiFi 盒子、开发板、旧手机（Mobian）上跑语音助手时使用。含无 SFTP 环境的远程运维脚本与一键音频诊断。",
+      "entry": "skills/xiaozhi-linux-ops/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "references/audio-triage.md",
+        "references/deploy.md",
+        "references/kws-and-farewell.md",
+        "references/pitfalls.md",
+        "scripts/diag-audio.sh",
+        "scripts/rget.py",
+        "scripts/rput.py",
+        "scripts/rsh.py",
+        "scripts/wait-pulse.sh"
       ]
     },
     {

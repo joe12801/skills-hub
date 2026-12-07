@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **25** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **29** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -91,6 +91,7 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | [`cert-renew-cronfix`](skills/cert-renew-cronfix) | 批量诊断并修复 Linux 服务器上 acme.sh/Let's Encrypt 证书自动续期失效的问题。 |
 | [`workbuddy-linux-install`](skills/workbuddy-linux-install) | 在**已有 VNC/远程桌面**的 Linux 服务器上装 WorkBuddy 中国版并配成开机自启：官网无 Linux 入口时从官方更新接口取真实包地址并校验 SHA256、非 root 用户跑 Electron、XDG autostart 与菜单项参数修正、复用包内 CLI。与 `workbuddy-linux-headless` 分工：那个给无桌面机器造虚拟屏，这个复用现成会话。 |
 | [`workbuddy-linux-headless`](skills/workbuddy-linux-headless) | 在**完全没有桌面**的 Linux 服务器（headless VPS、ARM 小主机、NAS）上装 WorkBuddy 桌面版，并用 Xvfb + x11vnc 提供可远程操作的图形界面：Xvfb 必须禁 GLX 否则普通用户段错误、Electron 必须 `--no-sandbox --disable-gpu-sandbox`、验收看截图颜色数而非服务 active、登录要另装浏览器。 |
+| [`xiaozhi-linux-ops`](skills/xiaozhi-linux-ops) | 小智 AI 语音助手在嵌入式 Linux（随身 WiFi 盒子、开发板、旧手机 Mobian）上的部署与音频排障：四层链路故障树（应用 / PulseAudio / 内核 USB / 硬件）、唤醒词与打断词必须独立词表、告别语只休眠不退出、systemd 开机自启、蓝牙 A2DP 音箱。含「服务全绿但 sink-inputs 为空」的判据，以及**禁止在线复位 USB**（会把控制器拖死）的硬约束。 |
 
 ### 网络与代理
 
