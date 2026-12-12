@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **29** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **30** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -108,6 +108,12 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | [`github-opensource-launch`](skills/github-opensource-launch) | 把一个正在本机运行、含真实配置的项目整理成可公开托管的 GitHub 仓库：敏感信息扫描与脱敏、加固 .gitignore（cookie 备份、日志、缓存、真实运维脚本）、补 LICENSE/NOTICE/CI/badge、创建公开仓库并用带外认证头推送（token 不落盘）、验证线上内容与 CI。 |
 | [`web-api-error-contract`](skills/web-api-error-contract) | 修「前端只报网络错误 / Unexpected token ... is not valid JSON」这类前后端错误契约不一致的问题，并统一 API 错误格式。 |
 | [`sspanel-purchase`](skills/sspanel-purchase) | 在 SSPanel-UIM 机场/游戏加速器面板上完成登录、查余额、充值下单（微信/支付宝扫码出二维码）、等待到账、扣余额购买套餐的完整流程。 |
+
+### 账号注册
+
+| 技能 | 说明 |
+|---|---|
+| [`us-apple-id-signup`](skills/us-apple-id-signup) | 在云端浏览器注册美国地区 Apple ID：助手填非密码资料（美国地区可配 +86 手机号），密码、图片验证码与邮箱/手机验证码由用户本人通过安全输入完成，最后核对地区与双重认证受信任号码。 |
 
 ## 约定
 

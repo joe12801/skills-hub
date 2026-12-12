@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 29,
+  "count": 30,
   "skills": [
     {
       "name": "cert-renew-cronfix",
@@ -302,6 +302,15 @@
         "scripts/ask.py",
         "scripts/config.example.json",
         "scripts/setup_models.py"
+      ]
+    },
+    {
+      "name": "us-apple-id-signup",
+      "path": "skills/us-apple-id-signup",
+      "description": "在云端浏览器中注册美国地区 Apple 账户（Apple ID），由用户本人通过安全输入完成密码设置与邮箱、手机验证码验证。触发词：注册美国苹果ID、美国 Apple ID、美区苹果账号、Apple Account 注册、us apple id signup。当用户要求注册美国地区 Apple ID 时使用本技能。",
+      "entry": "skills/us-apple-id-signup/SKILL.md",
+      "files": [
+        "SKILL.md"
       ]
     },
     {
