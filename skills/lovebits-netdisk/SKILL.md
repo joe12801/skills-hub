@@ -1,13 +1,13 @@
 ---
 name: lovebits-netdisk
-description: 按片名搜索影视资源并同时转存到百度网盘和夸克网盘，生成分享链接发布到网页。百度线：lovebits.uk/pansou 搜源 → 百度网盘连接器转存 → 随机命名 → 分享文件 → 发 bdlink.994938.xyz。夸克线：pansou quark 源搜夸克链接 → 夸克 CLI 转存到总目录 → 分享总目录得总链接 → 发 qlink.994938.xyz。当用户提到搜片、转存、lovebits、小小千、pansou、夸克网盘、发链接、发布页等需求时使用。
+description: 按片名搜索影视资源并同时转存到百度网盘和夸克网盘，生成分享链接发布到网页。百度线：lovebits.uk/pansou 搜源 → 百度网盘连接器转存 → 随机命名 → 分享文件 → 发 bdlink.994938.xyz。夸克线：pansou quark 源搜夸克链接 → 夸克 CLI 转存到影视总库 → 每部片子单独分享 → 发 qlink.994938.xyz。当用户提到搜片、转存、lovebits、小小千、pansou、夸克网盘、发链接、发布页等需求时使用。
 ---
 
 # 搜索转存 → 双网盘（百度 + 夸克）分享
 
 把一条真实跑通十余次的流水线固化成技能：**搜索 → 双网盘各自转存 → 各自生成链接 → 分别发布到 bdlink / qlink**。
 
-用户 2026-12-14 定的规则：**以后每次「搜索转存电影」，百度网盘和夸克网盘两条线都要做**。百度链接发 `bdlink.994938.xyz`（跟原来一样），夸克总链接发 `qlink.994938.xyz`。
+用户 2026-12-14 定的规则：**以后每次「搜索转存电影」，百度网盘和夸克网盘两条线都要做**。两边都是**每部片子一条独立链接**（用户往外分享，别人只需存自己要的那部、空间压力小）：百度链接发 `bdlink.994938.xyz`，夸克链接发 `qlink.994938.xyz`。
 
 ## 开工前检查（每个新会话必做）
 
@@ -28,7 +28,7 @@ description: 按片名搜索影视资源并同时转存到百度网盘和夸克�
   - 夸克线：`https://pan.quark.cn/s/<pwd_id>?pwd=<提取码>`
 - **不要调用剪贴板工具**（用户明确要求：不弹剪贴板，回复裸链接后用户自己长按复制即可）。
 - 多部影片各给一组链接（百度一条 + 夸克一条），每条前只带片名一行。
-- **同时发布**：百度链接发 bdlink（第 7 步），夸克总链接发 qlink（「夸克线」章节）。
+- **同时发布**：百度链接发 bdlink（第 7 步），夸克链接发 qlink（「夸克线」章节）。两边都逐片一条。
 
 ## 随机命名规则（用户 2026-12-13 定，覆盖第 5 步的片名命名）
 
@@ -68,7 +68,7 @@ description: 按片名搜索影视资源并同时转存到百度网盘和夸克�
    └─ 百度侧也没有 → 如实说百度无片源
 
 ③ 夸克线（与百度线并行，必做）：pansou_search.py "<片名>" --disk quark --limit 5
-   ├─ 有夸克链接 → peek 挑最优 → 进「夸克线」章节转存 → 发总链接到 qlink
+   ├─ 有夸克链接 → peek 挑最优 → 进「夸克线」章节转存 → 单独分享该片 → 发一条到 qlink
    └─ 夸克侧也没有 → 如实说夸克无片源
 ```
 
@@ -217,29 +217,29 @@ curl -sS -k -A "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebK
   -L -o /dev/null -w "%{http_code} %{url_effective}\n" "https://pan.baidu.com/s/1<surl>?pwd=<pwd>"
 ```
 
-## 夸克线：转存到总目录 → 生成总链接 → 发 qlink（用户 2026-12-14 新增，必做）
+## 夸克线：每部片子单独分享 → 发 qlink（用户 2026-12-14 修订，必做）
 
-百度线完成后（或百度无源时单独）做夸克线。夸克 CLI 在 `/root/.codebuddy/skills/skill_2099415856622804992/scripts/`，**所有命令前先 `export PATH="/root/.nvm/versions/node/v22.22.3/bin:$PATH"`**（agent-browser 依赖），但 quark_cli.py 本身是纯 Python，直接 `python3` 即可。
+百度线完成后（或百度无源时单独）做夸克线。夸克 CLI 在 `/root/.codebuddy/skills/skill_2099415856622804992/scripts/`，纯 Python 直接 `python3` 即可（agent-browser 相关才需要 `export PATH="/root/.nvm/versions/node/v22.22.3/bin:$PATH"`）。
+
+**关键规则（2026-12-14 用户改定）**：夸克**每部电影出一个独立分享链接**，跟百度发布页一样逐条列。**不再用整库总链接**——用户往外分享，别人网盘空间不够，整包存不下；拆成单片后别人只存自己要的那部。
 
 ### 步骤
 
 1. **搜索**：`python3 pansou_search.py "<片名>" --disk quark --limit 5`（在 lovebits 的 scripts 目录）。拿回 `https://pan.quark.cn/s/<pwd_id>` + `password`。
 2. **预览**：`python3 quark_cli.py peek "<链接>"`，确认是正片/完整版。
-3. **总目录**：`影视总库`，fid 固定为 **`f5eed1f72d1b4f10a24080937c165834`**（2026-12-14 已建好，直接用）。夸克线所有片子都转存到这里，分享它得到一条「总链接」，一条链始终有效。
+3. **归档目录**：`影视总库`，fid 固定为 **`f5eed1f72d1b4f10a24080937c165834`**（已建好，直接用）。它只是**存放容器**，不再整体分享。每部片子转存后会在其下形成独立子目录。
    - 若哪天 `find "影视总库"` 查不到（被删/换号），再用 `python3 quark_cli.py mkdir "影视总库"` 重建并更新此 fid。
-   - 用户暂未指定夸克侧随机命名规则，总目录不暴露片名即可；单个片子保留原文件名无所谓（总链接是目录分享，点进去看到的是文件名）。
-4. **转存**：`python3 quark_cli.py save <pwd_id> f5eed1f72d1b4f10a24080937c165834`。第二参数是目标 fid（即影视总库），省略则落「来自：分享」。
-5. **确认落盘**：`python3 quark_cli.py list <影视总库fid>` 看到新文件即成功。
-6. **生成/更新总链接**：`python3 quark_cli.py share <影视总库fid>`（默认带提取码、永久有效）。输出里的 `JSON:` 行含 `share_url` 和 `passcode`。拼成裸链 `https://pan.quark.cn/s/<pwd_id>?pwd=<passcode>`。
-   - **总链接复用**：若 `影视总库` 之前已分享过，可用 `python3 quark_cli.py shares` 查已有链接；同一目录重复 share 通常返回同一链接，避免 qlink 上堆一堆重复条目。
-   - 有效期：夸克 `expired_type` 枚举 `1=永久 2=1天 3=7天 4=30天`，总链接用**永久**（默认 `--days 1` 即 expired_type=1=永久，别传 `--days 10`，夸克没有 10 天档）。
+4. **转存**：`python3 quark_cli.py save <pwd_id> f5eed1f72d1b4f10a24080937c165834`。第二参数是目标 fid（影视总库），省略则落「来自：分享」。
+5. **找到该片子目录 fid**：`python3 quark_cli.py list f5eed1f72d1b4f10a24080937c165834`，输出里找刚转存进来的那个目录（按片名辨认），记下它的 `fid`。**只分享这个子目录，不分享影视总库本身。**
+6. **单独分享该片**：`python3 quark_cli.py share <该片子目录fid>`（默认带提取码、永久有效）。输出 `JSON:` 行含 `pwd_id` 和 `passcode`，拼成裸链 `https://pan.quark.cn/s/<pwd_id>?pwd=<passcode>`。
+   - 有效期：夸克 `expired_type` 枚举 `1=永久 2=1天 3=7天 4=30天`，用**永久**（默认 `--days 1` 即 expired_type=1=永久，别传 `--days 10`，夸克没有 10 天档）。
 7. **验证**：`curl -sS -k -A "<iPhone UA>" -L -o /dev/null -w "%{http_code}\n" "https://pan.quark.cn/s/<pwd_id>?pwd=<passcode>"`，200 即可。
-8. **发布到 qlink**：
+8. **发布到 qlink**（每片一条，note 用随机编号 q## 不带片名）：
    ```bash
    cd /workspace/qlink
-   python3 publish.py add --url "https://pan.quark.cn/s/<pwd_id>?pwd=<passcode>" --note "影视总库"
+   python3 publish.py add --url "https://pan.quark.cn/s/<pwd_id>?pwd=<passcode>" --note "q##"
    ```
-   `publish.py add` 会去重（同 URL 已存在则跳过），并自动同步到服务器 `/var/www/qlink/`。验证：`curl -sS https://qlink.994938.xyz/data.json`。
+   note 编号取当前最大 q## 顺延（q01、q02…）。`publish.py add` 会去重（同 URL 已存在则跳过）并自动同步到服务器。验证：`curl -sS https://qlink.994938.xyz/data.json`。
 9. **回复**：在百度链接下方附一行夸克裸链。
 
 ### 夸克 CLI 速查（转存任务相关命令）
@@ -252,7 +252,7 @@ python3 quark_cli.py list [fid]                    # 列目录
 python3 quark_cli.py find "<关键词>"               # 全盘搜索（找总目录 fid）
 python3 quark_cli.py mkdir "<名字>" [父fid]        # 建目录
 python3 quark_cli.py share <fid>                   # 分享，返回 share_url + passcode
-python3 quark_cli.py shares                        # 列出我的全部分享（查已有总链接）
+python3 quark_cli.py unshare <pwd_id>              # 取消某条分享（旧总链接已取消，勿重建）
 ```
 
 > Cookie 失效处理：quark_cli.py 报 `require login [guest]` 时，走 quark-drive skill 的扫码流程——后台跑 `get_cookie.py --timeout 300`，截图二维码发用户用**夸克网盘 APP**扫码，扫完脚本自动把登录态写进 `cookie.txt`（该脚本已改为不关浏览器、cookie 落盘）。qlink 站点本地源 `/workspace/qlink/data.json`，服务器 `/var/www/qlink/data.json`，一律通过 publish.py 同步，不改服务器文件。
@@ -288,7 +288,7 @@ https://pan.baidu.com/s/1pwHR_NQwPiszXKirJecf9A?pwd=c6k2
 https://pan.quark.cn/s/abc1234567?pwd=a1b2
 ```
 
-按用户要求**只回裸链接**（不带片名/提取码说明/有效期等冗余文字）；百度链接发 bdlink、夸克总链接发 qlink。多部片各回一组。某条线无源就只回有源那条并说明。任一步失败就写清卡在哪、原因、补救办法。
+按用户要求**只回裸链接**（不带片名/提取码说明/有效期等冗余文字）；百度链接发 bdlink、夸克链接发 qlink，两边都逐片一条。多部片各回一组。某条线无源就只回有源那条并说明。任一步失败就写清卡在哪、原因、补救办法。
 
 ## 参考
 
