@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 32,
+  "count": 33,
   "skills": [
     {
       "name": "baidu-daily-random-transfer",
@@ -181,6 +181,17 @@
         "scripts/rsh.py",
         "scripts/triage.sh",
         "scripts/ttfb-compare.sh"
+      ]
+    },
+    {
+      "name": "netdisk-daily-random-transfer",
+      "path": "skills/netdisk-daily-random-transfer",
+      "description": "把百度网盘和夸克网盘的转存合成一套流程：从来源网页取得指定位置（默认第一个）的分享链接，通过浏览器转存到对应网盘的指定目录或当天日期目录，并可设为每天在时间段内随机一次自动执行，两个网盘各自独立 hook、状态和去重。触发词：转存百度网盘链接、转存夸克网盘链接、第一个链接、每天随机转存、随机定时转存、bdlink、qlink。当用户要求把网页里的百度或夸克分享链接转存到自己网盘，或每天随机定时转存时使用本技能。",
+      "entry": "skills/netdisk-daily-random-transfer/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "scripts/baidu-first-link-random.sh",
+        "scripts/quark-first-link-random.sh"
       ]
     },
     {
