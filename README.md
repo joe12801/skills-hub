@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **30** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **31** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -51,6 +51,7 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 
 | 技能 | 说明 |
 |---|---|
+| [`baidu-daily-random-transfer`](skills/baidu-daily-random-transfer) | 从列有百度网盘链接的网页取指定位置（默认第一个）链接，经浏览器转存到当天日期目录（/YYYY/MM/DD）；可设每天 8:00–22:00 之间随机一次自动执行（hook 每分钟轮询抽随机时刻），同一链接去重跳过，保存后进目录核对。附随机触发脚本模板与断电/登录中断续跑规则。 |
 | [`quark-to-baidu`](skills/quark-to-baidu) | 把夸克网盘的资源搬运到百度网盘：整目录/单文件/分享链接三种来源，自动下载+上传，支持断点续跑、同名跳过、失败重试。 |
 | [`lovebits-netdisk`](skills/lovebits-netdisk) | 在 lovebits.uk（小小千）资源站登录、按片名搜索并提取百度网盘链接，再经百度网盘连接器转存到本人网盘、清洗文件名、生成手机可识别的分享短链。 |
 | [`seedhub-baidu`](skills/seedhub-baidu) | 给片名，查 DuckDuckGo HTML 端点（摘要里自带百度网盘链接与提取码，无需浏览器、不受 Cloudflare 影响），验证文件内容后转存到当天日期目录（/YYYY/MM/DD）、生成永久分享短链。附百度网盘接口的真实坑：`errno:0` 不代表内容正确。 |
