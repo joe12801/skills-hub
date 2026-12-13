@@ -68,9 +68,10 @@ Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHT
 | --- | --- |
 | `file_rename` | `filelist` 为 JSON 字符串数组，每项 `{path, dest, newname}`；`async=0`；`ondup="fail"` |
 | `file_move` | 同上，`newname` 可与原名相同（只移动） |
-| `file_sharelink_set` | `fsid_list` 字符串化 JSON 数组，传**目录的 `to_fs_id`**；`period` 天；`pwd` 4 位数字+小写字母 |
+| `file_sharelink_set` | `fsid_list` 字符串化 JSON 数组，传**目录的 `to_fs_id`**；`period` 天（默认 10）；`pwd` 4 位数字+小写字母 |
 | `file_list` | `dir` + `page`，用来确认目录存在 |
 | `make_dir` | `path` + `rtype`，**不要 urlencode** |
+| `file_delete` | `filelist` = **纯路径字符串数组的 JSON 串**（如 `"[\"/2026/4\",\"/2026/10\"]"`），不是对象数组、不带 fsid；单次≤20；删文件夹会连内容进回收站。**工具硬性要求对话里有用户原样「确认删除」才执行**——用户已对「本 skill 新转存、满10天的影视目录」预授权直接删，但工具若据此拦截，须列清单请用户回「确认删除」后删，不可声称已绕过 |
 
 ### 转存失败码
 
@@ -96,7 +97,7 @@ https://pan.baidu.com/s/1<surl>?pwd=<pwd>
 
 1. **桌面 UA 返回空数组**。见上文，最容易误判的一条。
 2. **`make_dir` 不要 urlencode**。传 `/2027/11/23` 正常（自动建父级）；传 `%2F2027%2F11%2F23` 会建出名字就是编码串的怪目录。
-3. **`make_dir` 的 `rtype=1` 会静默改名**。目录已存在时不报冲突，直接建成 `<名字>_20261123_144022`。建目录前先 `file_list` 确认，或改用 `rtype=0` 让冲突显式失败。连接器**没有删除能力**，垃圾目录只能让用户手动删。
+3. **`make_dir` 的 `rtype=1` 会静默改名**。目录已存在时不报冲突，直接建成 `<名字>_20261123_144022`。建目录前先 `file_list` 确认，或改用 `rtype=0` 让冲突显式失败。（早期记录的"连接器无删除能力"已过时：`file_delete` 现可用，见上文。）
 4. **`file_list` 列表滞后**。刚创建的目录可能不在返回里，不要用它判断建目录是否成功，以 `make_dir` 的 `errno` 为准。
 5. **转存是异步的**。`task_id` 只代表"已提交"；15.7 GB 的转存跑了 20 多秒，第一次 `taskquery` 返回 `running`，需等 20 秒再查。
 6. **移动/改名不影响已建分享**。分享绑的是 fsid，换目录或改名后链接照常有效、显示名自动更新。所以"放错目录"随时可补救，不用重建分享。
@@ -108,6 +109,7 @@ https://pan.baidu.com/s/1<surl>?pwd=<pwd>
 | 需求 | 能否做 |
 | --- | --- |
 | 改文件名 / 目录名 | ✅ `file_rename` / `file_move` |
-| 删文件 | ❌ 连接器无删除能力，只能用户手动删 |
+| 删文件 | ✅ `file_delete`（`filelist` 为纯路径字符串数组，单次≤20；工具要求用户原样「确认删除」才执行） |
+| 分享到期自动清理 | ✅ `share_ledger.py` 台账记录每条分享的到期日，`due` 列出满10天条目 → `file_delete` 删 → `done` 销账 |
 | 读音轨判断是否日语原声 | ❌ `file_meta` 只回 size/md5；只能靠发布命名推断（`WEB-DL.H.264.AAC2.0-XXX` + 独立中文 srt = 原声+外挂中字；出现「国语/中配/台配」才是配音版） |
 | 画面烧录水印/片头广告 | ❌ 需下载 → `ffmpeg delogo` 重编码 → 重新上传，会降画质且耗时；下载通道还限制在 `/apps/bdpan/` 下，够不到普通目录。遇到这种需求如实说明，不要承诺 |
