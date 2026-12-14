@@ -83,6 +83,7 @@ curl -s -m 10 --proxy http://127.0.0.1:40000 https://www.cloudflare.com/cdn-cgi/
 | `remote.py` | 本机 | SSH 封装（免交互密码，读 config.json / 环境变量）。`python "$S/remote.py" '<远程命令>'`，支持 `--put 本地 [名字]`（上传到远端 `/tmp/<名字>`）、`--get 名字 本地`、`--cfg <键>`、`--check`，stdin 透传 |
 | `gen_identity.py` | 本机 | 随机生成 email local-part / 生日 / 名 / 姓 / 密码，输出 JSON |
 | `muse_driver.py` | 远端机 | CDP 驱动 Chromium：`state/email/code/dob/name/confirm/click/nav/text/shot/eval` |
+| `muse_remote_driver.py` | 本机 | 远程 CDP 驱动（驱动 GitHub Actions 桌面里的 Chrome 用）：`CDP_URL=https://user:pass@xxx.trycloudflare.com python muse_remote_driver.py <cmd>`，支持 Basic Auth 与 `cdp <Method> <json>` |
 | `cdp.py` | 远端机 | 极简 CDP 工具（`eval/nav/text/shot`），`muse_driver.py` 的底层备用 |
 
 一次性把驱动脚本传到远端机（`--put` 走 stdin 管道，不依赖 scp）：
@@ -251,6 +252,33 @@ EOF
 - 登录态保存在远端机 `desktop_user` 的 Chromium profile（`~<desktop_user>/.config/chromium-muse-<TAG>`），下次直接用同一目录 + WARP 启动即可复用。
 - 最后向用户汇报：邮箱、密码、姓名、生日、账号状态；不要在最终回复里泄露 SSH 密码。
 
+## 备选通道：GitHub Actions VNC 桌面注册（账号带实时语音通话）
+
+**为什么要走这条通道**：普通远端机（直连机房 IP / WARP 出口）注册的账号进入应用后**没有实时语音通话**（点 `Call` 只有 Connection error 或无语音引导）；**通过 GitHub Actions 远程桌面（本仓库同作者的 `actions-remote-desktop` skill / `vnc-desktop` 仓库）的 Chrome 注册的账号有实时语音通话**：点 `Call` 弹出「Give your Muse a voice, then say hello」+ `Talk to Muse` / `Not now`。实测 2026-12-15：GHA 注册的两个账号均带语音通话；远端机老账号无此弹窗。用户要求“带语音通话的账号”时走本通道。
+
+准备：
+
+- 安装 `actions-remote-desktop` skill（含 `scripts/vnc_ctl.py`、`scripts/templates/*`）。`vnc-desktop` 仓库的 `start.sh` 已打补丁：Chrome 9222 经 nginx 9223（Basic Auth）再走 cloudflared 隧道，`latest.json` 多出 `cdp_url`（内嵌 Basic Auth 凭据，形如 `https://vncuser:xxx@xxx.trycloudflare.com`）。
+- 触发 workflow：`POST /repos/<owner>/<repo>/actions/workflows/vnc.yml/dispatches`，inputs `{"duration_minutes":"240","resolution":"1600x900x24","start_url":"https://muse.ai/join","vnc_user":"vncuser","vnc_password":"<pass>"}`；轮询仓库 `latest.json` 直到 `state=online`（冷启动约 2–4 分钟）。**注意 workflow 有 concurrency（cancel-in-progress），重新 dispatch 会取消正在跑的 run。**
+- 本机驱动需要 websocket：`python -m pip install websocket-client`（用 `python -m pip` 确保装到当前解释器）。
+- 可视化/备用：`python scripts/vnc_ctl.py --host <tunnel-host>:443 --user <u> --pass <p> shot out.png`（截图/click/type/key）。
+
+驱动 GHA Chrome（本机跑，连 `cdp_url`）：
+
+```bash
+CDP_URL="https://vncuser:<pass>@<cdp-tunnel-host>" python "$S/muse_remote_driver.py" <cmd> ...
+# 例：state / email <addr> / code <otp> / dob YYYY-MM-DD / name First Last / confirm / click "Continue" / nav <url> / text 400 / eval "<js>" / cdp Network.clearBrowserCookies '{}'
+```
+
+流程与 Step 4 相同（email → 临时邮箱取码 → code → dob → name → confirm）。GHA Chrome 为 UTC 时区、Azure US 出口。
+
+**GHA 出口的坑（必读）**：
+
+- signup 提交成功后会被跳到 `https://muse.ai/access` 显示「Join the waitlist for Muse — Muse isn't available in your country or region yet」。**账号其实已经创建成功**（`/api/auth/check` 返回 403 `{"type":"hatchAdmissionInvalidated","reason":"activation","status":403}`，是出口 IP 被 Muse geo 风控，不是账号问题，换出口 IP 即消失）。不要重复注册同一邮箱。
+- 验证/激活：在远端机用 WARP 新 profile 登录同一邮箱（`email <addr>` → 临时邮箱收到「Use code XXXXXX to log in」登录码 → `code <otp>` → 若出现 "Continue with your Meta Account" 页点 `Continue`）。若此时显示 `/access` 等候名单，就**轮换 WARP 出口 IP**（`warp-cli --accept-tos disconnect; sleep 2; warp-cli --accept-tos connect`，每次换一个出口 IP，再 `drv nav https://muse.ai/`，循环几次直到 URL 出现 `/access/disclosure`）→ `drv click Continue` 进入应用（`Hey <First>` / Connected）。
+- 验证语音通话：应用内点 `Call` → 出现「Give your Muse a voice, then say hello」弹窗（`Talk to Muse` / `Not now`）即该账号已开通实时语音通话；点 `Talk to Muse` 会检查麦克风（服务器无麦会提示 `No microphone was found`，属正常，不代表没开通）。
+- 该账号的登录态在远端机的 WARP profile 里（`~<desktop_user>/.config/chromium-muse-<TAG>`）；GHA 桌面是临时的，job 结束即消失。
+
 ## 故障排查
 
 | 现象 | 原因 | 处理 |
@@ -263,6 +291,9 @@ EOF
 | 验证码错误/过期 | 用了旧邮件 | 刷新临时邮箱取最新一封（ID 最大）的 6 位码 |
 | `python3 /tmp/muse_driver.py` 报连接失败 | Chromium 没起来或 CDP 端口没开 | 看 `/tmp/chromium-muse-*.log`，`pgrep -u <desktop_user> -f chromium`，确认 9222 在监听 |
 | 临时邮箱页面变回登录/创建页 | localStorage 被清 | 重新创建新邮箱（旧邮箱不可找回，账号登录靠远端机浏览器 session） |
+| GHA 注册提交后跳 `/access`「Join the waitlist」 | GHA 出口 IP 被 Muse geo 风控（账号已建好） | 别重注册；换远端机 WARP 登录并轮换出口 IP 直到 `/access/disclosure`（见「备选通道」） |
+| 老账号点 Call 没有语音通话弹窗 | 普通远端机注册的账号无实时语音通话 | 需带语音通话的账号走 GHA VNC 通道注册 |
+| `muse_remote_driver.py` 报 `No module named 'websocket'` | 本机 python 缺 websocket-client | `python -m pip install websocket-client`（用 `python -m pip` 确保装到当前解释器） |
 | `remote.py` 报 `missing ssh_host` | 没配 `config.json` 也没设环境变量 | 复制 `config.example.json` → `config.json` 并填写，或 `export MUSE_SSH_HOST=... MUSE_SSH_PASS=...` |
 
 ## 禁止 / 注意
