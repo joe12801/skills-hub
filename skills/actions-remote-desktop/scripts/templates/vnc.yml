@@ -15,6 +15,14 @@ on:
         description: "Page opened in Chrome at startup"
         required: false
         default: "about:blank"
+      vnc_user:
+        description: "Desktop login username (fixed, known) — leave blank to default"
+        required: false
+        default: "vncuser"
+      vnc_password:
+        description: "Desktop login password (fixed, known). Use only alnum to keep the URL clean"
+        required: false
+        default: "ChangeMe2026"
 
 permissions:
   contents: write
@@ -42,7 +50,7 @@ jobs:
             xfce4-session xfce4-settings xfwm4 xfce4-panel \
             dbus-x11 x11-xserver-utils xauth xz-utils x11-utils \
             novnc websockify nginx openssl iproute2 net-tools wmctrl \
-            imagemagick openssh-client \
+            imagemagick \
             fonts-noto-cjk fonts-noto-color-emoji fonts-liberation \
             ca-certificates curl jq python3
 
@@ -72,6 +80,8 @@ jobs:
           DURATION: ${{ github.event.inputs.duration_minutes }}
           RES: ${{ github.event.inputs.resolution }}
           START_URL: ${{ github.event.inputs.start_url }}
+          VNC_USER: ${{ github.event.inputs.vnc_user }}
+          VNC_PASS: ${{ github.event.inputs.vnc_password }}
         run: bash scripts/start.sh
 
       - name: Upload initial screenshot

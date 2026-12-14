@@ -436,3 +436,98 @@ print('colors:', len(im.getcolors(maxcolors=100000) or []))
 第 3 步是分水岭：**HTML 返回 200 只证明 nginx 活着，证明不了 VNC 链路通**。必须实际走一次 RFB 握手 + 抓帧。
 
 第 4 步对应第 3 条坑——画面尺寸对、文件也不小，但可能是纯色空桌面。
+
+---
+
+## 13. 链接里带了账号密码，浏览器仍然弹认证框
+
+**现象**
+
+把 `https://host/vnc.html?autoconnect=true&username=vncuser&password=xxx` 发给用户，用户打开后浏览器**还是**弹出 "VNC Desktop 需要用户名和密码" 的原生对话框。
+
+**根因**
+
+两类认证被混为一谈：
+
+| 位置 | 认什么 | 谁校验 |
+|---|---|---|
+| URL 查询参数 `?username=&password=` | **VNC 层**（RFB 的 VNC Authentication） | Xtigervnc |
+| `https://user:pass@host/` 的 userinfo 段 | **HTTP 层** Basic Auth | nginx |
+
+本方案的 VNC 是 `-SecurityTypes None`（因为 TigerVNC 1.15 没有密码工具，见第 1 条），所以 noVNC 收到 `username/password` 参数后**无事可做**。真正拦在前面的是 nginx Basic Auth，它只认 HTTP 头。
+
+**处置**
+
+免弹框的唯一做法是把凭据放进 URL 的 userinfo 段：
+
+```
+https://vncuser:VncDesk2026@xxxx.trycloudflare.com/vnc.html?autoconnect=true&resize=scale
+```
+
+浏览器会把它转成 `Authorization: Basic ...` 头。同时把 `basic_auth_user` / `basic_auth_password` 单独写在 `latest.json` 里，作为浏览器拦截带凭据链接时的兜底。
+
+**注意**：Chrome 出于防钓鱼考虑，**已经不允许**页面内导航到带 userinfo 的 URL，但用户在地址栏直接粘贴仍然有效。所以文档里要同时给出「带凭据链接」和「手动输入凭据」两条路。
+
+---
+
+## 14. 账号密码都对，却提示认证失败
+
+**现象**
+
+用户确认用户名密码没打错，但一直是 401。
+
+**根因**
+
+密码里含 URL 保留字符。凭据被拼进 userinfo 段后，浏览器按 URL 规则解析，第一个 `@` 或 `:` 就被当成分隔符：
+
+```
+https://user:pa@ss@host/     ← 浏览器认为密码是 "pa"，主机是 "ss@host"
+https://user:pa:ss@host/     ← 密码被截成 "pa"
+https://user:pa#ss@host/     ← # 之后被当 URL fragment，直接丢弃
+```
+
+`@ : / ? # & %` 空格 都会出问题。
+
+**处置**
+
+启动时强校验，只允许 `A-Za-z0-9._-`，不合规就过滤或回退：
+
+```bash
+if ! printf '%s' "$BASIC_PASS" | grep -qE '^[A-Za-z0-9._-]+$'; then
+  SAFE_PASS=$(printf '%s' "$BASIC_PASS" | tr -cd 'A-Za-z0-9._-')
+  [ "${#SAFE_PASS}" -lt 6 ] && SAFE_PASS=<随机生成>
+  BASIC_PASS="$SAFE_PASS"
+fi
+```
+
+宁可牺牲密码复杂度，也不要留下「密码对但连不上」这种极难排查的故障。
+
+---
+
+## 15. 隧道域名一泄漏就被陌生人控制桌面
+
+**现象**
+
+早期实现里，如果 Basic Auth 自检不通过（比如 nginx 起失败、htpasswd 路径写错），脚本会「回退到 6080 直连」并清空用户名密码。结果隧道照常建立，任何拿到域名的人都能无密码进入桌面。
+
+**根因**
+
+把「保证可用性」排在了「保证安全」前面。这是 CI 里很容易犯的错——为了让 job 绿，加了个 fallback，忘了这个 fallback 是在公网上裸奔。
+
+**处置**
+
+自检失败就 `exit 1`，让 job 显式失败：
+
+```bash
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -u "$U:$P" http://127.0.0.1:6081/vnc.html)
+NOAUTH=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:6081/vnc.html)
+if [ "$CODE" = "200" ] && [ "$NOAUTH" = "401" ]; then
+  :   # 认证生效：有凭据 200，无凭据 401
+else
+  exit 1
+fi
+```
+
+**关键是那个 `NOAUTH=401` 的双向校验**：只验「有凭据能进」是不够的——如果 `auth_basic` 配置压根没生效，有凭据也是 200，测试照样通过，但实际上是全开放。必须同时确认「无凭据被拒」。
+
+同样的道理适用于 Chrome CDP：`--remote-debugging-port=9222` 没有任何认证，暴露到公网等于交出浏览器控制权（可读全部 Cookie 与已登录会话）。若确实需要远程驱动浏览器，要用 nginx 加同一层 Basic Auth 后再开隧道，并且**先验证无凭据返回 401，才允许开隧道**。

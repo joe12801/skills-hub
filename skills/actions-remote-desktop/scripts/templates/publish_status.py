@@ -29,20 +29,39 @@ def build_payload(state):
     tunnel = os.environ.get("TUNNEL", "").strip()
     user = os.environ.get("BASIC_USER", "").strip()
     password = os.environ.get("BASIC_PASS", "").strip()
+    cdp_tunnel = os.environ.get("CDP_TUNNEL", "").strip()
     url = ""
+    cdp_url = ""
+    hint = ""
     if tunnel:
+        # nginx Basic Auth 只认 HTTP 头。noVNC 的 ?username=&password= 是给
+        # 「VNC 层认证」用的，本方案 VNC 为 SecurityTypes None，因此那两个参数
+        # 对 Basic Auth 无效，浏览器仍会弹框。
+        # 真正免弹框：把凭据写进 URL 的 userinfo 段 https://user:pass@host/
         url = (
             f"{tunnel}/vnc.html?autoconnect=true&resize=scale"
             "&reconnect=true&reconnect_delay=2000"
         )
         if user and password:
-            url += f"&username={user}&password={password}"
+            scheme, rest = tunnel.split("://", 1)
+            url = (
+                f"{scheme}://{user}:{password}@{rest}/vnc.html"
+                "?autoconnect=true&resize=scale&reconnect=true&reconnect_delay=2000"
+            )
+            hint = "浏览器若拦截带凭据链接，请手动输入 basic_auth_user / basic_auth_password"
+        if cdp_tunnel and user and password:
+            s2, r2 = cdp_tunnel.split("://", 1)
+            cdp_url = f"{s2}://{user}:{password}@{r2}"
     return {
         "state": state,
         "url": url if state == "online" else "",
+        "url_with_credentials": url if state == "online" else "",
+        "auth_hint": hint,
         "tunnel": tunnel if state == "online" else "",
         "basic_auth_user": user if state == "online" else "",
         "basic_auth_password": password if state == "online" else "",
+        "cdp_url": cdp_url if state == "online" else "",
+        "cdp_note": "CDP 走同一套 Basic Auth，无凭据访问返回 401" if cdp_url else "",
         "resolution": os.environ.get("RES", ""),
         "duration_minutes": os.environ.get("DURATION", ""),
         "run_url": os.environ.get("RUN_URL", ""),

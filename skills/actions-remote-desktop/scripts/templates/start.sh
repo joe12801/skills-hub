@@ -7,9 +7,35 @@ log() { echo "[desktop] $*"; }
 DURATION="${DURATION:-180}"
 [ "$DURATION" -gt 330 ] && DURATION=330
 RES="${RES:-1600x900x24}"
-BASIC_USER="${BASIC_USER:-vncuser}"
-BASIC_PASS=$(python3 -c "import secrets,string;print(''.join(secrets.choice(string.ascii_letters+string.digits) for _ in range(10)))")
+
+# ---------- 0. 凭据（固定、已知） ----------
+# 优先用 workflow 传入的 VNC_USER / VNC_PASS；没传才退化为随机密码。
+BASIC_USER="${VNC_USER:-}"
+BASIC_PASS="${VNC_PASS:-}"
+if [ -z "$BASIC_USER" ]; then
+  BASIC_USER="vncuser"
+fi
+if [ -z "$BASIC_PASS" ]; then
+  BASIC_PASS=$(python3 -c "import secrets,string;print(''.join(secrets.choice(string.ascii_letters+string.digits) for _ in range(10)))")
+  log "未指定密码，已生成随机密码"
+fi
+
+# Basic Auth 的凭据会被拼进 URL 查询串，只允许 URL 安全字符。
+# 出现 @ : / ? # & % 空格 等字符时浏览器会解析错，导致「密码对但连不上」。
+if ! printf '%s' "$BASIC_USER" | grep -qE '^[A-Za-z0-9._-]+$'; then
+  log "用户名含不安全字符，仅允许 A-Za-z0-9._- ，已回退为 vncuser"
+  BASIC_USER="vncuser"
+fi
+if ! printf '%s' "$BASIC_PASS" | grep -qE '^[A-Za-z0-9._-]+$'; then
+  SAFE_PASS=$(printf '%s' "$BASIC_PASS" | tr -cd 'A-Za-z0-9._-')
+  if [ "${#SAFE_PASS}" -lt 6 ]; then
+    SAFE_PASS=$(python3 -c "import secrets,string;print(''.join(secrets.choice(string.ascii_letters+string.digits) for _ in range(10)))")
+  fi
+  log "密码含不安全字符，已过滤为 URL 安全形式"
+  BASIC_PASS="$SAFE_PASS"
+fi
 echo "::add-mask::$BASIC_PASS"
+log "桌面凭据: ${BASIC_USER} / ${BASIC_PASS:0:2}***"
 echo "BASIC_USER=$BASIC_USER" >> "${GITHUB_ENV:-/dev/null}"
 echo "BASIC_PASS=$BASIC_PASS" >> "${GITHUB_ENV:-/dev/null}"
 
@@ -56,13 +82,14 @@ if [ "$WINDOWS" -eq 0 ]; then
   log "回退后窗口数: ${WINDOWS}"
 fi
 
-# ---------- 3. Chrome ----------
+# ---------- 3. Chrome（默认打开 muse.ai） ----------
 google-chrome --no-sandbox --disable-dev-shm-usage --no-first-run \
   --no-default-browser-check --disable-features=Translate \
   --disable-gpu --disable-software-rasterizer \
+  --remote-debugging-port=9222 --remote-allow-origins=* \
   --window-size=1580,860 --window-position=10,40 \
   --user-data-dir="$HOME/.chrome-profile" \
-  "${START_URL:-about:blank}" > /tmp/chrome.log 2>&1 &
+  "${START_URL:-https://muse.ai/}" > /tmp/chrome.log 2>&1 &
 sleep 8
 if pgrep -f google-chrome > /dev/null; then
   log "Chrome 运行中"
@@ -74,7 +101,7 @@ fi
 
 # ---------- 4. noVNC / websockify ----------
 NOVNC_WEB=/usr/share/novnc
-websockify --web=${NOVNC_WEB} 6080 127.0.0.1:${RFB_PORT} > /tmp/websockify.log 2>&1 &
+websockify --web=${NOVNC_WEB} 127.0.0.1:6080 127.0.0.1:${RFB_PORT} > /tmp/websockify.log 2>&1 &
 sleep 3
 if curl -fsS -o /dev/null "http://127.0.0.1:6080/vnc.html"; then
   log "noVNC 已就绪"
@@ -113,108 +140,96 @@ http {
             proxy_buffering off;
         }
     }
+    # CDP 必须同样加认证：Chrome 调试端口等于浏览器完全控制权（可读 Cookie、
+    # 已登录会话），裸暴露到公网域名上等于把账号交出去。
+    server {
+        listen 127.0.0.1:9223;
+        auth_basic "CDP";
+        auth_basic_user_file __HTPASSWD__;
+        location / {
+            proxy_pass http://127.0.0.1:9222;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            proxy_set_header Host 127.0.0.1:9222;
+            proxy_read_timeout 3600s;
+            proxy_buffering off;
+        }
+    }
 }
 NGX
   sed -i "s|__HTPASSWD__|$HTPASSWD|" /tmp/nginx-vnc.conf
-  chmod 644 "$HTPASSWD"
+  chmod 600 "$HTPASSWD"
   nginx -c /tmp/nginx-vnc.conf > /tmp/nginx-start.log 2>&1 || { log "nginx 启动失败"; cat /tmp/nginx-start.log; }
   sleep 2
   CODE=$(curl -s -o /dev/null -w '%{http_code}' -u "${BASIC_USER}:${BASIC_PASS}" "http://127.0.0.1:6081/vnc.html" 2>/dev/null || echo 000)
-  if [ "$CODE" = "200" ]; then
+  NOAUTH=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:6081/vnc.html" 2>/dev/null || echo 000)
+  if [ "$CODE" = "200" ] && [ "$NOAUTH" = "401" ]; then
     GPORT=6081
-    log "网关就绪: 6081 (Basic Auth, 已认证 200)"
+    log "网关就绪: 6081 (Basic Auth 生效：无凭据 401 / 有凭据 200)"
   else
-    log "Basic Auth 网关异常 (code=$CODE)，回退直连 6080"
+    # 绝不静默降级为无密码：隧道是公开域名，裸奔等于把桌面交给互联网。
+    log "Basic Auth 网关异常 (认证=$CODE 无认证=$NOAUTH)"
     cat /tmp/nginx-error.log 2>/dev/null | tail -10 || true
-    GPORT=6080
-    BASIC_USER=""
-    BASIC_PASS=""
+    cat /tmp/nginx-start.log 2>/dev/null | tail -10 || true
+    exit 1
   fi
 else
-  log "无 openssl，跳过 Basic Auth，直连 6080"
-  GPORT=6080
-  BASIC_USER=""
-  BASIC_PASS=""
+  log "缺少 openssl，无法建立 Basic Auth。拒绝以无密码方式暴露桌面。"
+  exit 1
 fi
 echo "GPORT=$GPORT" >> "${GITHUB_ENV:-/dev/null}"
 
-# ---------- 6. 隧道（cloudflared 重试 + SSH 隧道兜底） ----------
-CF_PID=""
-TUNNEL=""
-
-# 6a. cloudflared quick tunnel：429 限流是常态，必须重试
+# ---------- 6. Cloudflare Quick Tunnel ----------
 start_tunnel() {
-  local attempt=0
-  while [ "$attempt" -lt 4 ]; do
-    attempt=$((attempt + 1))
-    log "cloudflared 尝试 ${attempt}/4"
-    : > /tmp/cloudflared.log
-    cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:${GPORT}" > /tmp/cloudflared.log 2>&1 &
-    CF_PID=$!
-    TUNNEL=""
-    local i
-    for i in $(seq 1 40); do
-      TUNNEL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log | grep -v api | head -n1 || true)
-      [ -n "$TUNNEL" ] && return 0
-      if grep -qE 'quick tunnel provisioning failed|failed to request quick Tunnel' /tmp/cloudflared.log; then
-        break
-      fi
-      sleep 2
-    done
-    kill "$CF_PID" 2>/dev/null || true
-    wait "$CF_PID" 2>/dev/null || true
-    CF_PID=""
-    log "尝试 ${attempt} 未成功，日志尾部："
-    tail -3 /tmp/cloudflared.log || true
-    sleep 40
-  done
-  return 1
-}
-
-# 6b. 兜底：SSH 反向隧道（无需注册）
-start_ssh_tunnel() {
-  local host="$1" label="$2" pattern="$3"
-  log "SSH 隧道尝试: ${label}"
-  : > /tmp/ssh-tunnel.log
-  ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-      -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
-      -o ExitOnForwardFailure=yes -o ConnectTimeout=20 \
-      -R "80:127.0.0.1:${GPORT}" "$host" > /tmp/ssh-tunnel.log 2>&1 &
-  SSHPID=$!
-  local i
-  for i in $(seq 1 45); do
-    TUNNEL=$(grep -oE "$pattern" /tmp/ssh-tunnel.log | head -n1 || true)
-    [ -n "$TUNNEL" ] && return 0
-    if ! kill -0 "$SSHPID" 2>/dev/null; then
-      log "${label} SSH 进程退出"
-      tail -5 /tmp/ssh-tunnel.log || true
-      return 1
-    fi
+  cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:${GPORT}" > /tmp/cloudflared.log 2>&1 &
+  CF_PID=$!
+  TUNNEL=""
+  for _ in $(seq 1 90); do
+    TUNNEL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -n1 || true)
+    [ -n "$TUNNEL" ] && break
     sleep 2
   done
-  return 1
 }
 
-SSHPID=""
-if start_tunnel; then
-  log "cloudflared 隧道: $TUNNEL"
-else
-  log "cloudflared 全部尝试失败，切换 SSH 隧道"
-  if start_ssh_tunnel "nokey@localhost.run" "localhost.run" 'https://[a-z0-9-]+\.lhr\.life'; then
-    log "localhost.run 隧道: $TUNNEL"
-  elif start_ssh_tunnel "serveo.net" "serveo.net" 'https://[a-z0-9-]+\.serveo\.net'; then
-    log "serveo 隧道: $TUNNEL"
-  fi
-fi
-
+TUNNEL=""
+start_tunnel
 if [ -z "$TUNNEL" ]; then
-  log "所有隧道均失败"
-  tail -20 /tmp/cloudflared.log 2>/dev/null || true
-  tail -20 /tmp/ssh-tunnel.log 2>/dev/null || true
+  log "未获取到隧道地址"
+  tail -40 /tmp/cloudflared.log || true
   exit 1
 fi
 log "隧道地址: $TUNNEL"
 echo "TUNNEL=$TUNNEL" >> "${GITHUB_ENV:-/dev/null}"
+
+# ---------- 6b. CDP 隧道（Chrome 9222，经 nginx 9223 加认证后再暴露） ----------
+# 走 9223 而不是直连 9222：9222 无认证，不能上公网。
+start_cdp_tunnel() {
+  cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:9223" > /tmp/cloudflared-cdp.log 2>&1 &
+  CDP_PID=$!
+  CDP_TUNNEL=""
+  for _ in $(seq 1 60); do
+    CDP_TUNNEL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared-cdp.log | grep -v api | head -n1 || true)
+    [ -n "$CDP_TUNNEL" ] && break
+    sleep 2
+  done
+}
+
+CDP_TUNNEL=""
+CDP_GATE_CODE=""
+if curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:9223/json/version" 2>/dev/null | grep -q '^401$'; then
+  CDP_GATE_CODE="401"
+  log "CDP 网关已加认证 (9223: 无凭据 401)"
+else
+  log "CDP 网关异常，放弃暴露 CDP 隧道"
+fi
+if [ "$CDP_GATE_CODE" = "401" ]; then
+  start_cdp_tunnel
+else
+  CDP_TUNNEL=""
+fi
+log "CDP 隧道地址: ${CDP_TUNNEL:-未获取（或已因未认证而跳过）}"
+echo "CDP_TUNNEL=$CDP_TUNNEL" >> "${GITHUB_ENV:-/dev/null}"
 
 # 自检：隧道可用性
 sleep 5
@@ -224,7 +239,7 @@ else
   log "公网入口自检未返回 200/401（继续）"
 fi
 
-export TUNNEL BASIC_USER BASIC_PASS
+export TUNNEL BASIC_USER BASIC_PASS CDP_TUNNEL
 python3 scripts/publish_status.py online || log "状态发布失败（不致命）"
 
 # 抓一张初始桌面截图，供核查是否真的渲染
@@ -248,26 +263,20 @@ ELAPSED=0
 while [ "$ELAPSED" -lt "$TOTAL" ]; do
   sleep 60
   ELAPSED=$(( ELAPSED + 60 ))
-
-  ALIVE=0
-  [ -n "${CF_PID:-}" ] && kill -0 "$CF_PID" 2>/dev/null && ALIVE=1
-  [ -n "${SSHPID:-}" ] && kill -0 "$SSHPID" 2>/dev/null && ALIVE=1
-
-  if [ "$ALIVE" -eq 0 ]; then
-    log "隧道进程已退出，重建"
-    TUNNEL=""
-    if start_tunnel; then
-      log "cloudflared 隧道: $TUNNEL"
-    elif start_ssh_tunnel "nokey@localhost.run" "localhost.run" 'https://[a-z0-9-]+\.lhr\.life'; then
-      log "localhost.run 隧道: $TUNNEL"
-    elif start_ssh_tunnel "serveo.net" "serveo.net" 'https://[a-z0-9-]+\.serveo\.net'; then
-      log "serveo 隧道: $TUNNEL"
-    fi
+  if ! kill -0 "${CF_PID:-0}" 2>/dev/null; then
+    log "cloudflared 退出，重启隧道"
+    start_tunnel
     export TUNNEL
     echo "TUNNEL=$TUNNEL" >> "${GITHUB_ENV:-/dev/null}"
     [ -n "$TUNNEL" ] && python3 scripts/publish_status.py online || true
   fi
-
+  if ! kill -0 "${CDP_PID:-0}" 2>/dev/null; then
+    log "CDP cloudflared 退出，重启隧道"
+    start_cdp_tunnel
+    export CDP_TUNNEL
+    echo "CDP_TUNNEL=$CDP_TUNNEL" >> "${GITHUB_ENV:-/dev/null}"
+    [ -n "$CDP_TUNNEL" ] && python3 scripts/publish_status.py online || true
+  fi
   if [ $(( ELAPSED % 600 )) -eq 0 ] && [ -n "$TUNNEL" ]; then
     python3 scripts/publish_status.py online || true
   fi
