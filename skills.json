@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 33,
+  "count": 34,
   "skills": [
     {
       "name": "baidu-daily-random-transfer",
@@ -181,6 +181,21 @@
         "scripts/rsh.py",
         "scripts/triage.sh",
         "scripts/ttfb-compare.sh"
+      ]
+    },
+    {
+      "name": "muse-signup",
+      "path": "skills/muse-signup",
+      "description": "自动注册 Meta Muse（muse.ai）账号：临时邮箱收验证码，随机生成生日、英文姓名与密码，经美国主机 + Cloudflare WARP 双出口完成注册并进入 Muse 应用。触发词：注册 muse 账号、申请 muse、再注册一个 Muse、批量注册 Muse、create a Muse account。当用户要求注册 / 新建 Muse 账号时使用本技能。",
+      "entry": "skills/muse-signup/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "config.example.json",
+        "references/api-notes.md",
+        "scripts/cdp.py",
+        "scripts/gen_identity.py",
+        "scripts/muse_driver.py",
+        "scripts/remote.py"
       ]
     },
     {
