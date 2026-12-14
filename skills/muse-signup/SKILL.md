@@ -17,6 +17,7 @@ agent_created: true
 
 - 邮箱：临时邮箱现场创建（默认走自建 Cloudflare Temp Email 前端，`mail_ui` 可配），形如 `xxxxxxxxxxx@<mail-domain>`
 - 生日 / 名字 / 密码：**随机生成**，不询问用户（生日限定 20–40 岁成年人）
+- **用户指定身份时按用户给的填，不随机**：用户可能给出真实 Gmail + 密码 + 用户名 + 生日。Muse 注册表单没有 username 字段，**用户名填 First name**（如 First=`pengjoelovef`，Last 未指定时填 `peng`）；生日按用户给的 `YYYY-MM-DD`；密码只归档不参与流程。
 - 密码：**随机生成**并归档。Muse 当前原生流程是邮箱验证码（OTP）登录，不设置密码；密码仅生成留档，供以后开启密码登录或用户改密时使用
 - 注册成功后浏览器停在已登录的 Muse 应用首页（`https://muse.ai/`，显示 "Hey <First>, I'm your personal agent"）
 
@@ -140,6 +141,8 @@ python "$S/gen_identity.py"
 2. 点 **刷新** 按钮。
 3. 列表最上方是 `Meta <security@account.meta.com>` 的 "Confirm your email for your new Meta account"（点 `cua_click` 列表项打开；列表第一封大约在 (200, 326)，或点可见 DOM 里的对应项）。
 4. 用 `dom_cua_get_visible_dom` 读邮件正文：`Confirmation code` 下面的 `<div>` 就是 6 位数字验证码。重发会生成新邮件、旧码作废，永远用**最新一封**。
+
+**真实邮箱（用户指定 Gmail 等）不走临时邮箱**：跳过创建临时邮箱，直接把用户给的地址传给 `drv email`。提交后页面停在 6 位验证码输入页；本机 Chrome（`browser_id=2`）可能只登录了别的 Gmail 账号（打开 `https://mail.google.com/` 看标题即可确认，`u/1` 会重定向回 `u/0`），读不到目标邮件时**直接向用户索要 6 位验证码**（可用 AskUserQuestion 让用户填 Other），拿到后 `drv code <otp>` 继续。等待期间远端机上的 Chromium 保持停在验证码页即可。
 
 ## Step 3 — 启动远端机上的 Chromium（Phase A：直连）
 
