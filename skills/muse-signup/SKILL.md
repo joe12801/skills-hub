@@ -230,7 +230,7 @@ EOF
 
 - 期望 URL 为 `https://muse.ai/access/disclosure`，页面标题 "Get started with Muse"（首次）→ `drv click Continue`（或 `drv confirm` 均可匹配 Continue 按钮）。
 - 点完应进入应用：`https://muse.ai/?activation_view=setup`，文本出现 `Hey <First>, I'm your personal agent`、右侧 `Connected`。出现引导气泡（给 agent 起名 / 装 Chrome 扩展）不用处理，留给用户。
-- 如果 WARP 下仍出现 `muse.ai/access` 等候名单文案（"Muse isn't available in your country or region yet"）→ 说明代理没生效：`drv nav "https://www.cloudflare.com/cdn-cgi/trace"` + `drv text` 确认 `warp=on loc=US`，检查启动参数是否漏了 `--proxy-server`，检查 WARP 是否 Connected。
+- 如果 WARP 下仍出现 `muse.ai/access` 等候名单文案（"Muse isn't available in your country or region yet"）→ 先 `drv nav "https://www.cloudflare.com/cdn-cgi/trace"` + `drv text` 确认 `warp=on loc=US`：若代理没生效，检查启动参数是否漏了 `--proxy-server`、WARP 是否 Connected；**若 `warp=on loc=US` 仍是等候名单，说明这个 WARP 出口 IP 被 Muse 风控了**（不同机器的 WARP 出口 IP 段不同，实测某主机首次出口被拒、另一台正常）→ 在远端机 `warp-cli --accept-tos disconnect; sleep 2; warp-cli --accept-tos connect`（保持 proxy 模式）换一个新出口 IP，再 `drv nav https://muse.ai/`，出现 `/access/disclosure` 的 "Get started with Muse" 即通过。
 - 如果 `--proxy-server` 模式下打开首页被跳回登录页 → 说明 Phase A 的登录 cookie 没保留：确认两次 `--user-data-dir` 完全相同、没在重启前清理过配置。
 
 ## Step 6 — 归档账号
