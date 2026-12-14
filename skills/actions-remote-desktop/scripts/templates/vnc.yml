@@ -1,0 +1,95 @@
+name: VNC Desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration_minutes:
+        description: "Keep the desktop alive for N minutes (max 330)"
+        required: false
+        default: "180"
+      resolution:
+        description: "Screen resolution, e.g. 1600x900x24"
+        required: false
+        default: "1600x900x24"
+      start_url:
+        description: "Page opened in Chrome at startup"
+        required: false
+        default: "about:blank"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vnc-desktop
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install desktop, VNC, noVNC, nginx, Chrome, cloudflared
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+
+          # 必需组件：缺失即失败
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            tigervnc-standalone-server tigervnc-common \
+            xfce4-session xfce4-settings xfwm4 xfce4-panel \
+            dbus-x11 x11-xserver-utils xauth xz-utils x11-utils \
+            novnc websockify nginx openssl iproute2 net-tools wmctrl \
+            imagemagick openssh-client \
+            fonts-noto-cjk fonts-noto-color-emoji fonts-liberation \
+            ca-certificates curl jq python3
+
+          # 可选增强组件：缺失不致命
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            xfce4-terminal thunar xfconf xfce4-notifyd xfce4-power-manager \
+            dbus-user-session xdotool 2>/dev/null || echo "some optional packages unavailable (ok)"
+
+          curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /tmp/chrome.deb || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -f
+          curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          sudo install -m 0755 /tmp/cloudflared /usr/local/bin/cloudflared
+
+          echo "--- versions ---"
+          google-chrome --version || echo "chrome missing"
+          cloudflared --version
+          nginx -v
+          which Xtigervnc websockify wmctrl import || true
+          cat /etc/os-release | head -2
+
+      - name: Launch desktop and hold
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DURATION: ${{ github.event.inputs.duration_minutes }}
+          RES: ${{ github.event.inputs.resolution }}
+          START_URL: ${{ github.event.inputs.start_url }}
+        run: bash scripts/start.sh
+
+      - name: Upload initial screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-initial
+          path: /tmp/desktop-initial.png
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Mark session offline
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TUNNEL: ""
+          BASIC_USER: ""
+          BASIC_PASS: ""
+        run: python3 scripts/publish_status.py offline || true

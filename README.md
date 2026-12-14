@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **34** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **35** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -95,6 +95,7 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | [`workbuddy-linux-install`](skills/workbuddy-linux-install) | 在**已有 VNC/远程桌面**的 Linux 服务器上装 WorkBuddy 中国版并配成开机自启：官网无 Linux 入口时从官方更新接口取真实包地址并校验 SHA256、非 root 用户跑 Electron、XDG autostart 与菜单项参数修正、复用包内 CLI。与 `workbuddy-linux-headless` 分工：那个给无桌面机器造虚拟屏，这个复用现成会话。 |
 | [`workbuddy-linux-headless`](skills/workbuddy-linux-headless) | 在**完全没有桌面**的 Linux 服务器（headless VPS、ARM 小主机、NAS）上装 WorkBuddy 桌面版，并用 Xvfb + x11vnc 提供可远程操作的图形界面：Xvfb 必须禁 GLX 否则普通用户段错误、Electron 必须 `--no-sandbox --disable-gpu-sandbox`、验收看截图颜色数而非服务 active、登录要另装浏览器。 |
 | [`xiaozhi-linux-ops`](skills/xiaozhi-linux-ops) | 小智 AI 语音助手在嵌入式 Linux（随身 WiFi 盒子、开发板、旧手机 Mobian）上的部署与音频排障：四层链路故障树（应用 / PulseAudio / 内核 USB / 硬件）、唤醒词与打断词必须独立词表、告别语只休眠不退出、systemd 开机自启、蓝牙 A2DP 音箱。含「服务全绿但 sink-inputs 为空」的判据，以及**禁止在线复位 USB**（会把控制器拖死）的硬约束。 |
+| [`actions-remote-desktop`](skills/actions-remote-desktop) | 用 **GitHub Actions 免费额度**起一台带 Chrome 的临时云桌面：TigerVNC（`SecurityTypes None` + 回环）+ noVNC + nginx Basic Auth + Cloudflare quick tunnel，隧道地址与随机密码在 job **运行中**写回仓库 `latest.json` 所以不必等跑完；配 `vnc_ctl.py` 走 RFB 协议程序化截图/点击/打字。含 6 轮实跑踩出的坑：TigerVNC 1.15 无任何密码工具、Ubuntu 26.04 移除 `garcon` 导致 apt 全盘失败、缺 `xfce4-settings` 时桌面是活着的空灰屏、`@` 输成 `2` 是 keysym 语义误解、FramebufferUpdate 跨 WebSocket 帧需字节级缓冲。**验证码这类短时效环节必须让用户自己在桌面里填**，中间转述必然过期。 |
 
 ### 网络与代理
 

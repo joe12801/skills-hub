@@ -1,8 +1,22 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 34,
+  "count": 35,
   "skills": [
+    {
+      "name": "actions-remote-desktop",
+      "path": "skills/actions-remote-desktop",
+      "description": "用 GitHub Actions 免费额度在云上跑一台带 Chrome 的 Linux 图形桌面（XFCE + TigerVNC + noVNC + nginx Basic Auth + Cloudflare quick tunnel），并用 VNC 协议程序化截图、点击、打字，代替人工操作网页完成注册、填表、登录、验证等任务。适用场景：需要真实浏览器环境、需要境外出口 IP、需要长时间挂机保持网页会话、本机没有图形界面。触发词：搭远程桌面、GitHub Actions 开桌面、云上开个浏览器、跑个 VNC 桌面、用 Actions 挂机、帮我点网页、远程操作浏览器。当用户要求「临时开一台能上网、能开浏览器的云桌面供我远程操作」时使用。",
+      "entry": "skills/actions-remote-desktop/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "references/pitfalls.md",
+        "scripts/templates/publish_status.py",
+        "scripts/templates/start.sh",
+        "scripts/templates/vnc.yml",
+        "scripts/vnc_ctl.py"
+      ]
+    },
     {
       "name": "baidu-daily-random-transfer",
       "path": "skills/baidu-daily-random-transfer",
