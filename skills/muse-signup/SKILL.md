@@ -186,6 +186,7 @@ EOF
    - 填 `input[aria-label="6-digit security code"]`；页面会自动提交（Confirm 按钮可能显示 disabled 但页面会跳转），驱动会等待跳转，若仍停在本页且按钮可用则点击。
 5. **填生日**：`drv state` 确认出现 3 个 `<select>`（`autocomplete=bday-month/day/year`，视觉上是 1x1 隐藏原生 select + 自定义按钮）。然后 `drv dob <YYYY-MM-DD>`（用 Step 1 随机生日）。
    - 必须用原生 setter + `change` 事件驱动 React，驱动已封装；返回 `vals` 应为 `["7","14","1988"]` 这类正确值，**不要直接 `el.value=...`**（React 状态不会更新）。
+   - 驱动会分三次分别设置月 / 日 / 年，每次等一次重渲染后再重新查询下一个 select：改月份时 React 可能重建 Day 下拉框（如 12 月 31 天 → 6 月 30 天），同一 tick 里设置的日会静默丢失（实测曾把 2002-06-26 提交成 2002-06-14）。提交前核对返回的 `shown`（Month/Day/Year 按钮文字）与预期一致再 `drv confirm`。
 6. **填姓名**：`drv state` 应看到 "Finish creating your account" 和 First/Last name 输入框。然后 `drv name <First> <Last>`（用 Step 1 随机名），再 `drv confirm`。
    - 注意：生日页和姓名页可能是同一张表单分两步出现；姓名页仍保留生日下拉框，无需重填。`drv name` 只填两个 input，不点按钮；`drv confirm` 才提交。
 7. **验证成功**：`drv state` 的 url 不再是生日/姓名表单。成功标志（二选一）：

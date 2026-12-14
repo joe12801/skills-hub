@@ -125,16 +125,26 @@ def cmd_code(c, otp):
 
 def cmd_dob(c, date_str):
     y, m, d = [int(x) for x in date_str.split('-')]
-    js = """(()=>{""" + SETVAL + """
-      const sm = document.querySelector('select[autocomplete="bday-month"]') || document.querySelectorAll('select')[0];
-      const sd = document.querySelector('select[autocomplete="bday-day"]')   || document.querySelectorAll('select')[1];
-      const sy = document.querySelector('select[autocomplete="bday-year"]')  || document.querySelectorAll('select')[2];
-      if (!sm || !sd || !sy) return 'ERR: no birthday selects';
-      const r = [setNative(sm, %d), setNative(sd, %d), setNative(sy, %d)];
-      const shown = [...document.querySelectorAll('button')].filter(b => ['Month','Day','Year'].includes(b.getAttribute('aria-label')||''))
-        .map(b => b.getAttribute('aria-label') + '=' + (b.innerText||'').trim());
-      return JSON.stringify({vals: r, shown: shown});
-    })()""" % (m, d, y)
+    # Set each select in its own task: changing the month can make React re-render
+    # (and replace) the day select node, which would silently drop a day value set
+    # in the same tick. Re-query every time and pause for the re-render.
+    pick = """(()=>{""" + SETVAL + """
+      const el = document.querySelector('select[autocomplete="%s"]') || document.querySelectorAll('select')[%d];
+      if (!el) return 'ERR: no %s select';
+      return 'ok:' + setNative(el, %d);
+    })()"""
+    out = [c.ev(pick % ('bday-month', 0, 'month', m))]
+    time.sleep(0.8)
+    out.append(c.ev(pick % ('bday-day', 1, 'day', d)))
+    time.sleep(0.8)
+    out.append(c.ev(pick % ('bday-year', 2, 'year', y)))
+    time.sleep(0.8)
+    js = """(()=>JSON.stringify({
+      sets: %s,
+      vals: [...document.querySelectorAll('select')].map(s => s.value),
+      shown: [...document.querySelectorAll('button')].filter(b => ['Month','Day','Year'].includes(b.getAttribute('aria-label')||''))
+        .map(b => b.getAttribute('aria-label') + '=' + (b.innerText||'').trim())
+    }))()""" % json.dumps(out)
     return c.ev(js)
 
 
