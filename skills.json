@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 35,
+  "count": 36,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -195,6 +195,19 @@
         "scripts/rsh.py",
         "scripts/triage.sh",
         "scripts/ttfb-compare.sh"
+      ]
+    },
+    {
+      "name": "muse-invite",
+      "path": "skills/muse-invite",
+      "description": "Muse（muse.ai）邀请码兑换：在远端主机上用 WARP 代理的 Chromium 切换已登录的 Muse 账号 profile，读取账号邀请码，调 /api/hatch/invite-code/redeem 用另一个账号兑换，并校验双方到账（uses_left 减 1、has_redeemed_invite_code 变 true）。触发词：兑换 muse 邀请码、用这个账号兑邀请码、看看邀请码能不能兑换、查一下 muse 邀请码、muse invite code、redeem invite code。",
+      "entry": "skills/muse-invite/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "config.example.json",
+        "scripts/muse_invite.py",
+        "scripts/muse_profile.sh",
+        "scripts/remote.py"
       ]
     },
     {

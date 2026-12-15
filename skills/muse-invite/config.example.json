@@ -1,0 +1,13 @@
+{
+  "_comment": "配置样例。复制为同目录 config.json 后填写真实值（config.json 已被仓库 .gitignore 排除），也可改用环境变量 MUSE_SSH_HOST / MUSE_SSH_USER / MUSE_SSH_PORT / MUSE_SSH_PASS。",
+  "ssh_host": "your-us-host.example.com",
+  "ssh_user": "root",
+  "ssh_port": 22,
+  "ssh_pass": "your-ssh-password",
+  "desktop_user": "joe1280",
+  "display": ":1",
+  "warp_proxy": "http://127.0.0.1:40000",
+  "warp_port": "40000",
+  "chromium": "/usr/bin/chromium",
+  "mail_ui": "https://webui.joe1280.cc.cd/"
+}
