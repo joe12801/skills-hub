@@ -1,0 +1,10 @@
+{
+  "_comment": "复制为同目录 config.json 后按需修改。密码类字段勿提交真实值到公开仓库。",
+  "device": "192.168.2.200:5555",
+  "password": "Ab87036181!",
+  "accounts_file": "pikpak-accounts.md",
+  "mail_skill": "~/.workbuddy/skills/temp-mail-otp/scripts/tempmail.py",
+  "wiping_pkg": "com.yztc.studio.plugin",
+  "pikpak_pkg": "com.pikcloud.pikpak",
+  "screen": { "width": 1080, "height": 1920 }
+}
