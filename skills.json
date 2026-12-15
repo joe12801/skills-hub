@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 36,
+  "count": 37,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -363,6 +363,18 @@
         "SKILL.md",
         "references/api.md",
         "scripts/panel.py"
+      ]
+    },
+    {
+      "name": "temp-mail-otp",
+      "path": "skills/temp-mail-otp",
+      "description": "用自建 Cloudflare 临时邮箱领地址、收邮件、提取验证码，全程走 HTTP 接口（模拟请求），不用浏览器点击。当用户说「拿个临时邮箱」「创建临时邮箱」「用临时邮箱注册」「读一下 XXX 的验证码」「收验证码」「等验证码」「查邮箱有没有收到邮件」，或任何流程需要一次性邮箱收 OTP / 激活链接时使用。",
+      "entry": "skills/temp-mail-otp/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "config.example.json",
+        "references/api-notes.md",
+        "scripts/tempmail.py"
       ]
     },
     {

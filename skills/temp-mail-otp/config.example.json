@@ -1,0 +1,9 @@
+{
+  "_comment": "复制为同目录 config.json 后填真实值（config.json 含 admin 密码，勿提交）。也可用环境变量 TEMPMAIL_BASE_URL / TEMPMAIL_MAIL_UI / TEMPMAIL_ADMIN_AUTH / TEMPMAIL_DOMAIN 覆盖。",
+  "_note_admin": "admin_auth 是 cloudflare_temp_email 的 ADMIN_PASSWORDS，可读任意地址；留空则只能读有 jwt 的地址。",
+  "base_url": "https://xapi.joe1280.cc.cd",
+  "mail_ui": "https://webui.joe1280.cc.cd",
+  "admin_auth": "",
+  "domain": "joe1280.cc.cd",
+  "timeout": 30
+}

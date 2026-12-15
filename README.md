@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **36** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **37** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -120,6 +120,7 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | [`us-apple-id-signup`](skills/us-apple-id-signup) | 在云端浏览器注册美国地区 Apple ID：助手填非密码资料（美国地区可配 +86 手机号），密码、图片验证码与邮箱/手机验证码由用户本人通过安全输入完成，最后核对地区与双重认证受信任号码。 |
 | [`muse-signup`](skills/muse-signup) | 自动注册 Meta Muse（muse.ai）账号：临时邮箱收验证码，随机生成生日、英文姓名与密码；在远端美国主机的 Chromium 里先直连提交注册（避开 WARP 共享 IP 的 `registrationBlocked` 风控），再用同一 profile 切 WARP 代理通过地区校验进入应用。含 WARP 只能 `mode proxy` 连接（否则断 SSH）等实战坑。 |
 | [`muse-invite`](skills/muse-invite) | 用另一个已登录的 Muse（muse.ai）账号兑换邀请码：切换远端主机 Chromium profile（WARP 代理）→ 查 `/api/hatch/invite` 拿邀请码 → 调 `/api/hatch/invite-code/redeem` 兑换 → 校验双方 `uses_left` 减 1、`has_redeemed_invite_code` 变 true。含失败 reason 对照表（already_redeemed / used_up / window_expired 等）与 profile 未登录时的重新登录流程。 |
+| [`temp-mail-otp`](skills/temp-mail-otp) | 用自建 Cloudflare 临时邮箱提供「拿地址 → 收信 → 提取验证码」的能力，全程 HTTP 接口（`urllib`，零第三方依赖），不用浏览器点击。含一键创建邮箱并保存 jwt、轮询等码、按发件人/主题/关键词过滤；验证码解析用「关键词锚点 + 就近 + 噪音剔除」，能避开 CSS 色值 `#141823`、邮编 `CA 94025`、年份等假数字，支持 4/6/8 位、带空格、带连字符与前导零。附 `/admin/mails` 兜底通道（jwt 丢失时仍可读信）与完整接口契约。 |
 
 ## 约定
 

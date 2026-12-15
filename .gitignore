@@ -7,3 +7,5 @@ qr*.png
 .env
 # 真实凭据（各技能的 config.json），只提交 config.example.json
 config.json
+# 技能运行时台账（含地址 jwt），只留在本机
+skills/*/state/
