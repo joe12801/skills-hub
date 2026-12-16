@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 37,
+  "count": 38,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -53,6 +53,15 @@
         "scripts/setup.sh",
         "scripts/backup-workbuddy-login.sh",
         "scripts/restore-workbuddy-login.sh"
+      ]
+    },
+    {
+      "name": "cloud-vnc-desktop",
+      "path": "skills/cloud-vnc-desktop",
+      "description": "喺 Muse 云端 VM 装中文 XFCE 桌面 + TigerVNC，经 SSH 反向隧道去用户一部入口机（tailnet），俾用户用 VNC 远程控制云端桌面；含 Chrome 证书修复、隧道僵死 watchdog 同 VM redeploy 后全自动恢复。用户想远程入 Muse 云端桌面、或 VNC 连唔上要恢复时用。",
+      "entry": "skills/cloud-vnc-desktop/SKILL.md",
+      "files": [
+        "SKILL.md"
       ]
     },
     {
