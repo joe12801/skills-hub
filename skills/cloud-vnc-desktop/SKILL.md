@@ -1,6 +1,6 @@
 ---
 name: cloud-vnc-desktop
-description: 喺 Muse 云端 VM 装中文 XFCE 桌面 + TigerVNC，经 SSH 反向隧道去用户一部入口机（tailnet），俾用户用 VNC 远程控制云端桌面；含 Chrome 证书修复、systemd 长驻保活（桌面唔可以生喺 cron session）、TigerVNC blacklist、egress proxy 超时唔乱杀隧道、dpkg lock 等待，同 VM redeploy 后全自动恢复。用户想远程入 Muse 云端桌面、VNC 连唔上要恢复、或问云桌面保活时用。
+description: 喺 Muse 云端 VM 装中文 XFCE 桌面 + TigerVNC，经 SSH 反向隧道去用户一部入口机（tailnet），俾用户用 VNC 远程控制云端桌面；含 Chrome 证书修复、systemd 长驻保活（桌面唔可以生喺 cron session）、TigerVNC blacklist、egress proxy 超时唔乱杀隧道、本地代理 18080 死咗自动拉返兼重启 WorkBuddy 客户端、dpkg lock 等待，同 VM redeploy 后全自动恢复。用户想远程入 Muse 云端桌面、VNC 连唔上要恢复、云桌面 WorkBuddy 显示在线但手机操作唔到、或问云桌面保活时用。
 ---
 
 # Cloud VNC Desktop（Muse 云端桌面 + VNC + 反向隧道）
@@ -297,6 +297,57 @@ restore 约 1 分钟（离线 dpkg 多 1–2 分钟），用户等几分钟用�
   日志确认；改 tunnel.sh/watchdog loop 要重启对应进程/unit
   先加载新版（见第 5 节）。
 
+### 6.5 本地代理 18080 死咗：WorkBuddy「在线但操作唔到」
+
+2026-12-17 朝早实测。症状好有标志性：云桌面 WorkBuddy 已登录、
+主界面正常，手机 app 见到设备绿点在线，但「正在切换到
+htch-runtime…」一直转圈入唔到；云桌面截图确认**冇授权/确认
+弹窗**，唔好当等授权处理。两个根因叠埋：
+
+1. `proxy_fwd`（`127.0.0.1:18080`，Chrome/WorkBuddy 唯一出网
+   路，见第 4 节）死咗冇人拉返。旧 `workbuddy.sh` 普通后台启动，
+   冇 setsid、冇已运行检查；人手救返嗰份仲生喺 agent session
+   cgroup，session 一完又死。watchdog 之前净 check WorkBuddy
+   进程，唔 check 18080。日志特征：`workbuddy.log` 大量
+   `ECONNREFUSED 127.0.0.1:18080`。遥测域名
+   （galileotelemetry）超时只系统计上报，唔好俾佢误导诊断。
+2. 代理一死，经佢嘅 TCP 连接全断，包括 WorkBuddy 长连接，
+   而客户端唔识自己重连。所以净拉返代理唔够：主服务请求可以
+   恢复 200，但手机切换请求可能根本到唔到云端客户端（日志冇
+   切换/会话请求记录），绿点在线 ≠ 会话建立到。
+
+修法（已实施、已实测，原则同 6.3 一致：超时唔乱杀、fast
+failure 先郁）：
+
+- `tunnel_watchdog.sh` 每轮 `ensure_proxy_fwd()`：经 18080 做
+  CONNECT 探针（去 `www.workbuddy.cn:443`）。refused 即拉起；
+  407（egress 凭证轮换失效）用新凭证重启；其他状态连续 2 次
+  先重启；超时连续 3 次先重启（头一两次净 log 等下一轮，
+  egress 慢唔好误杀）。新 `proxy_fwd` 以 setsid 生喺 systemd
+  unit cgroup 入面；启动前一刻先重读 `/run/muse-vnc-proxy.env`
+  攞当前凭证，凭证唔写死、唔入日志/报告（`/run` 嗰份都可能
+  系旧凭证，407 就系证据，唔好照抄旧值）。
+- 代理由死转生嗰轮，同轮重启一次 WorkBuddy 客户端（长连接
+  已死，唔重启唔会上返线），600 秒冷却（状态记喺
+  `.proxy-watch-state`）防代理抽风连环弹客户端。重启客户端
+  唔等于登出，登录态喺 `~/.workbuddy`。
+- `workbuddy.sh`：先读 `/run` 新凭证，18080 已有人听就唔重复
+  拉，拉起用 setsid、日志落 `proxy_fwd.log`。
+- **启用教训**：transient unit 运行时改唔到 `KillMode`
+  （「Cannot set property KillMode」），为载入新 watchdog
+  重启 unit 会令成个桌面 cgroup 弹一次（实测 07:07:58 弹、
+  restore 约 1 分钟拉返，07:08:16 本地+e2e RFB ok）。
+  唔好为载入脚本改动随便重启 unit，除非接受约一分钟中断；
+  改脚本前仲要确认冇 restore 运行紧（见 6.4）。
+- 实测证据（唔好夸大）：07:08:53 杀 `proxy_fwd`，07:09:16
+  watchdog 侦测 refused、07:09:20 拉返（probe 200、新 pid
+  喺 systemd cgroup），同轮重启客户端，日志 `v3/config` 200、
+  `v2/report` 200，截图主界面已登录、无弹窗；其后两个周期
+  无误杀、无重复代理/客户端进程。**手机端最终验证未完成**：
+  三层验证（第 7 节）最后一层要用户手机退出旧切换画面、
+  重新入 htch-runtime 实测（旧会话系重启前发起，可能卡死；
+  仲转圈就杀 app 重开），用户确认操作到先算完全恢复。
+
 ## 7. 验证清单（三层分开验，全部过先算完成）
 
 分清三层，唔好用一层嘅成功冒充另一层：
@@ -325,6 +376,12 @@ restore 约 1 分钟（离线 dpkg 多 1–2 分钟），用户等几分钟用�
 - [ ] 模拟故障实测自动恢复：杀 tunnel ssh 子进程、杀
       Xtigervnc 模拟 redeploy，watchdog 要自己恢复到端到端通；
       proxy 慢超时嗰阵要见到 `NOT killing ssh`，唔系乱杀。
+- [ ] WorkBuddy 代理层：杀 `proxy_fwd`（18080），watchdog
+      一轮内拉返（probe 200）、同轮重启客户端一次、日志主服务
+      请求 200、截图已登录无弹窗，其后两周期无误杀/无重复
+      进程（见 6.5）。呢层过咗只算云端恢复；手机操作到系
+      第 ③ 层，要用户手机重新入 htch-runtime 实测确认，
+      唔好用云端 200 冒充手机已通。
 - [ ] 断线排查顺序：本地 5901 -> 本地 RFB 认证 -> systemd unit
       /进程 cgroup -> tunnel.sh/ssh 子进程年龄同状态 -> 端到端
       RFB -> 日志分 timeout 定 fast failure。本地好、e2e 超时
