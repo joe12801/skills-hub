@@ -1,11 +1,12 @@
 ---
 name: cloud-vnc-desktop
-description: 喺 Muse 云端 VM 装中文 XFCE 桌面 + TigerVNC，经 SSH 反向隧道去用户一部入口机（tailnet），俾用户用 VNC 远程控制云端桌面；含 Chrome 证书修复、隧道僵死 watchdog 同 VM redeploy 后全自动恢复。用户想远程入 Muse 云端桌面、或 VNC 连唔上要恢复时用。
+description: 喺 Muse 云端 VM 装中文 XFCE 桌面 + TigerVNC，经 SSH 反向隧道去用户一部入口机（tailnet），俾用户用 VNC 远程控制云端桌面；含 Chrome 证书修复、systemd 长驻保活（桌面唔可以生喺 cron session）、TigerVNC blacklist、egress proxy 超时唔乱杀隧道、dpkg lock 等待，同 VM redeploy 后全自动恢复。用户想远程入 Muse 云端桌面、VNC 连唔上要恢复、或问云桌面保活时用。
 ---
 
 # Cloud VNC Desktop（Muse 云端桌面 + VNC + 反向隧道）
 
-2026-12-16 实测成套流程。所有脚本同记录放 `~/workspace/vnc-cloud/`
+2026-12-16 实测成套流程，2026-12-16 晚至 2026-12-17 朝早补埋保活
+根因同修法（第 6 节系核心，照住做唔好 improvising）。所有脚本同记录放 `~/workspace/vnc-cloud/`
 （README.txt 系运行记录，呢份 skill 系可复现做法）。占位符：
 `<入口机>` = 用户一部长开嘅机（例子：138 Windows 服务器，Tailscale
 `100.100.139.86`，系例子唔系写死）；`<入口端口>` 例子 `15901`；
@@ -78,18 +79,35 @@ vncpasswd -f < ~/workspace/vnc-cloud/pass.txt > ~/.vnc/passwd
 chmod 600 ~/.vnc/passwd ~/workspace/vnc-cloud/pass.txt
 setsid nohup Xtigervnc :1 -rfbport 5901 -localhost \
   -SecurityTypes VncAuth -PasswordFile ~/.vnc/passwd \
-  -geometry 1280x800 -depth 24 -desktop muse-cloud \
+  -geometry 1280x800 -depth 24 -desktop muse-cloud -UseBlacklist=0 \
   > ~/workspace/vnc-cloud/xtigervnc.log 2>&1 < /dev/null &
 ```
 
 - `-localhost` 必须：VNC 唔直接暴露任何网络，只经反向隧道入。
+- `-UseBlacklist=0` 必须（2026-12-16 实测根因）：watchdog 每 60 秒
+  做未认证 RFB banner 检查，TigerVNC 默认 blacklist（阈值 5）会将
+  `127.0.0.1` 列入黑名单；而经隧道入嚟嘅用户全部以 `127.0.0.1`
+  出现，结果 banner 检查照样 pass、用户真连就俾人踢「Too many
+  security failures」。关 blacklist 唔等于冇密码：只绑 localhost +
+  VncAuth 密码仍然要，呢个组合先安全。restore.sh 起 Xtigervnc
+  要带埋呢个参数，唔好漏。
 - 俾用户嘅连接信息：`<入口机 Tailscale IP>:<入口端口>`（有啲 viewer
   要双冒号 `IP::<端口>`），唔使用户名/token，密码当面俾一次。
 
 ## 4. Chrome（官方 deb + 代理 + 证书修复）
 
 - 装官方 deb（`https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb`），
-  deb 留喺 vnc-cloud 目录俾 redeploy 后重装。设默认浏览器：
+  deb 留喺 vnc-cloud 目录俾 redeploy 后重装。**持久化做法（2026-12-16
+  实测）**：Chrome 同 WorkBuddy 解包去
+  `~/workspace/vnc-cloud/apps/chrome/opt/google/chrome/chrome`、
+  `~/workspace/vnc-cloud/apps/workbuddy/opt/WorkBuddy/workbuddy`，
+  启动脚本优先用呢啲 workspace 路径，redeploy 后唔使重装都行得；
+  系统包（XFCE/fcitx5/TigerVNC/openssh 等）嘅 deb 缓存喺
+  `~/workspace/vnc-cloud/apt-cache/`（实测 756 个、471M），restore
+  先离线 `dpkg --install --skip-same-version apt-cache/*.deb`，
+  唔使等网络/apt 索引。记实：workspace 数据持久；`/opt`、`/usr`
+  系统包同所有进程喺 redeploy 后都唔持久，要靠 restore 重建。
+  设默认浏览器：
   `xdg-settings set default-web-browser google-chrome.desktop`、
   `~/.config/xfce4/helpers.rc` WebBrowser=google-chrome、dock
   launcher 直接行 `browser.sh`（唔系咁点 dock 图标会报
@@ -132,20 +150,32 @@ certutil -d sql:$HOME/workspace/vnc-cloud/chrome-home/.pki/nssdb \
   唔好丢；② 桥接必须 unbuffered `os.read`/`os.write` + `select`，
   用 `BufferedReader.read(n)` 会等够 n 字节先转发、SSH banner
   交换直接卡死。
-- `tunnel.sh`：死循环 + 10 秒重试，日志 `tunnel.log`：
+- `tunnel.sh`：死循环 + 10 秒重试，日志 `tunnel.log`。每次重连前
+  先重读 `/run/muse-vnc-proxy.env`（tmpfs、chmod 600，cron ensure
+  写入最新 egress proxy env；凭证每 session 唔同，唔好写死、
+  唔好落 workspace/disk）：
 
 ```sh
 while true; do
+  if [ -f /run/muse-vnc-proxy.env ]; then
+    set -a; . /run/muse-vnc-proxy.env; set +a
+  fi
   ssh -i ~/.ssh/id_ed25519_win_remote \
     -o ProxyCommand="python3 /home/hatch/workspace/ssh_tunnel_proxy.py %h %p" \
-    -o BatchMode=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new \
-    -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+    -o BatchMode=yes -o ConnectTimeout=90 -o StrictHostKeyChecking=accept-new \
+    -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+    -o TCPKeepAlive=yes \
     -N -R 15901:127.0.0.1:5901 administrator@<入口机 Tailscale IP>
   sleep 10
 done
 ```
 
-  （端口/用户/key 按实例换；`setsid nohup` 拉起。）
+  （端口/用户/key 按实例换。超时数值系实测拉长咗嘅：ProxyCommand
+  CONNECT socket timeout 90 秒、ssh `ConnectTimeout=90`、watchdog
+  e2e 检查 60 秒；旧值 20/30/10 秒喺 proxy 慢嗰阵全部误判超时、
+  杀咗健康隧道。改咗 tunnel.sh 之後要重启 tunnel.sh 本身先生效，
+  行紧嘅 bash loop 唔会自动读新参数；同理改 watchdog 脚本要重启
+  systemd unit 先加载到新版。）
 - 入口机（Windows 例子，SSH 入去做；唔好经用户本地 PC 打字中转）：
   portproxy 只绑 Tailscale IP、**唔好绑公网/`*`**，防火墙只准
   tailnet 源段：
@@ -159,73 +189,177 @@ netsh advfirewall firewall add rule name=muse-cloud-vnc-15901 dir=in action=allo
   一次、选「始终允许」后唔再弹；Muse 改唔到、唔可以代点，
   同用户讲清楚，唔好俾佢以为系你发嘅。
 
-## 6. 自动恢复（唔使用户喊 Muse）
+## 6. 保活同自动恢复（唔使用户喊 Muse）
 
-两个故障模式，实测过：
+### 6.1 第一铁律：桌面唔可以生喺 cron/agent session 入面
 
-1. **隧道僵死**：ssh 子进程活着但转发死（约 22–28 分钟一次，
-   疑似出口 IP 轮换），用户 VNC 断。杀 ssh 子进程（唔杀
-   tunnel.sh 本身）-> 10 秒自动重连即恢复。
-2. **VM redeploy/重启**：所有 setsid 进程死（Xtigervnc/XFCE/
-   fcitx5/隧道/watchdog daemon），deb 装嘅嘢（Chrome、/opt 应用）
-   冇咗；但 home/workspace 持久化（脚本、deb、Chrome profile、
-   NSS DB、桌面图标、apt 装嘅桌面包实测仲喺）。cron 定义持久化。
+2026-12-17 朝早实测根因：watchdog 每 3 分钟由 cron session 跑，
+佢 spawn 嘅所有进程（Xtigervnc/XFCE/隧道/WorkBuddy/watchdog loop，
+setsid 都冇用，cgroup 先系关键）喺 session 一结束就俾 runtime
+杀晒。症状好有标志性：`watchdog.log` 每约 3 分钟一轮
+`RESTORE NEEDED ... xfce=MISSING` 跟住 `ok e2e`，桌面每轮只活
+约 1 分钟，用户唔同 Muse 倾偈就断——唔系 VM 瞓觉，系进程
+生错地方。
 
-机制（脚本喺 vnc-cloud 目录，照抄改占位符）：
+解法（已实施、已验证）：
 
-- `tunnel_watchdog.sh`：daemon `--loop` 每 60 秒一查 + cron
-  `vnc-tunnel-watchdog` 每 3 分钟静默兜底（拉起死咗嘅 daemon +
-  跑一查，唔俾用户发消息）。flock 防重叠，日志 `watchdog.log`
-  1MB 自截断。
-- 每查：先测本地 `127.0.0.1:5901` RFB banner，再经 egress proxy
-  CONNECT（3130）测端到端 `<入口机>:<入口端口>` RFB banner。
-  - 本地唔通 / XFCE 冇 / Chrome 等二进制冇 -> 先跑 `restore.sh`。
-  - 本地好、端到端连败两次（隔 5 秒防瞬时误杀）-> 只杀
-    tunnel.sh 嘅 ssh 子进程（永不杀 tunnel.sh/Xtigervnc/桌面/
-    Chrome），等最多 60 秒复测；tunnel.sh 本身冇咗就拉起佢。
+- watchdog loop 同佢所有桌面子进程放去 systemd transient unit
+  `muse-vnc-watchdog` 长驻（`systemd-run --unit=muse-vnc-watchdog
+  --collect --property=Restart=always --property=RestartSec=5`，
+  `EnvironmentFile=/run/muse-vnc-proxy.env`，`TZ=Asia/Shanghai`），
+  进程喺 PID 1 下面，唔跟任何 agent session 生死。
+- cron `vnc-tunnel-watchdog`（每 3 分钟、静默）**只做 ensure**：
+  调用 `tunnel_watchdog.sh`，脚本发现自己唔喺 unit 入面就只确保
+  unit 存在、写最新 proxy env 落 `/run` file，然后退出，
+  **唔 spawn 任何桌面进程**（日志：`watchdog ensured under
+  systemd; cron session spawns nothing`）。restore.sh 拉 watchdog
+  都要行 `--ensure-systemd`，唔好直接 setsid loop（除非 systemd
+  唔可用先 fallback，并要知嗰个 fallback 会俾 session 杀）。
+- 三层兜底（2026-12-17 05:27 实施）：① systemd unit 60 秒 loop；
+  ② 30 秒静默健康探针（hook，零 token），失败先自愈 ensure
+  systemd，连续失败先唤醒 agent；③ `~/init.sh` 开机钩子 ensure
+  systemd；cron 每 3 分钟系最后兜底。任何一层都唔好 spawn
+  桌面去自己 session。
+- 验证证据（唔好夸大）：05:11 改 systemd 后跨 cron 周期零空窗；
+  05:17 用户路径全认证通过；桌面进程由 05:46 运行到 06:47 仍
+  正常，期间 e2e 曾因 proxy 慢超时（见 6.3）但桌面冇死、隧道
+  自己恢复。**唔好承诺永久唔断**：VM redeploy、proxy 长时间挂、
+  入口机熄机仍然会断，保活保证嘅系「自己恢复、唔使用户喊」。
+
+### 6.2 egress proxy env 会变：热更新，唔好重启 unit
+
+- 每个 agent/cron session 嘅 proxy 凭证都唔同。cron ensure 将
+  最新 env 写落 `/run/muse-vnc-proxy.env`（tmpfs、chmod 600，
+  永不落 workspace/disk，唔入日志/报告）。
+- unit 已经 active 嗰阵，env 变咗都**唔重启 unit/桌面**（试过
+  重启，桌面每 3 分钟俾人弹一次）。watchdog 每轮重读 `/run`
+  file，tunnel.sh 每次重连重读，新凭证下次重连自然生效。
+  日志：`egress proxy env updated in /run file (no restart;
+  applies on next tunnel reconnect)`。
+
+### 6.3 隧道检查：超时唔杀，fast failure 先杀
+
+每 60 秒一查：本地 `127.0.0.1:5901` RFB banner（timeout 5 秒），
+再经 egress proxy CONNECT（3130）测端到端入口 RFB banner
+（timeout 60 秒）。flock 防重叠（`.watchdog-v2.lock`，长命子进程
+spawn 时 `9>&-`/`8>&-` 唔好继承 lock fd，试过继承锁死成个
+watchdog），日志 `watchdog.log` 1MB 自截断。
+
+- 本地唔通 / XFCE 冇 / Chrome、WorkBuddy 二进制冇 -> 跑
+  `restore.sh`，之后复测本地，仲唔通就 loud log 等下一轮。
+- 本地好、e2e 第一次失败 -> 隔 5 秒复测（防瞬时误杀）。
+- **e2e 两次都系 TimeoutError/timed out -> 唔杀 ssh**，log
+  `NOT killing ssh, recheck next cycle` 等下一轮。超时代表
+  egress proxy/tailnet 路慢，杀隧道要经同一条慢路重连，只会
+  更差（2026-12-16 16:34 实测：杀咗健康 ssh 之后成晚重连唔到）。
+  真僵死嘅 ssh 会俾 ServerAlive（15 秒 x4）自己踢走。
+- 只有 **fast failure**（proxy closed during CONNECT、refused、
+  closed after 0 banner bytes 呢类即刻失败）连败两次，先当僵死：
+  只杀 tunnel.sh 嘅 ssh 子进程（永不杀 tunnel.sh/Xtigervnc/
+  桌面/Chrome），tunnel.sh 本身冇咗先拉起佢。
+- **ssh 子进程年龄 <120 秒唔杀**（`ConnectTimeout=90`，仲
+  connecting；杀咗会不断重置连接计时，proxy 慢嗰阵永远连唔上）。
+  日志：`ssh child ... still connecting, not killing`。
+- 恢复复测最多 6 次、每次 5 秒间隔；复测一超时就放 flock
+  退出（旧版 loop 12 次 x 60 秒揸住 flock 约 13 分钟，挡晒
+  其他检查）。
+
+### 6.4 VM redeploy 恢复同 dpkg lock
+
+redeploy 后所有进程死、`/opt` 同系统包冇咗，但 workspace 持久
+（脚本、apps/ 解包应用、apt-cache/、Chrome profile、NSS DB、
+桌面图标、cron 定义）。cron 最迟 3 分钟 ensure systemd，
+restore 约 1 分钟（离线 dpkg 多 1–2 分钟），用户等几分钟用返
+原地址原密码重连，唔好叫佢重启入口机/本地机。
+
 - `restore.sh`（flock、幂等、静默写日志）：缺边样补边样——
-  基础 apt 包（唔 apt-get update）、`~/.vnc/passwd` 由 pass.txt
-  重建、拉 Xtigervnc、desktop.sh、Chrome/其他 deb 由 vnc-cloud
-  目录重装（deb 冇咗就下载官方 deb；第三方应用用官方更新接口
-  攞直链 + sha256 校验先装，唔装来路不明包）、chrome-home NSS
-  CA 重建、拉 tunnel.sh + watchdog daemon。
-- redeploy 后时序：cron 最迟 3 分钟触发，恢复约 1 分钟（连 deb
-  重装多 1–2 分钟）。用户乜都唔使做，等几分钟用返原地址原密码
-  重连。同用户讲明呢点，唔好叫佢重启入口机/本地机。
+  基础包先离线 dpkg apt-cache、唔得先 apt（唔 apt-get update，
+  会挂）、`~/.vnc/passwd` 由 pass.txt 重建、Xtigervnc 带
+  `-UseBlacklist=0`、desktop.sh、apps/ 冇先重装 deb（deb 冇咗
+  先下载官方包 + sha256 校验，唔装来路不明包）、chrome-home
+  NSS CA 重建、sshd.sh、tunnel.sh、watchdog 行 ensure-systemd、
+  自动拉起 WorkBuddy 主界面（进程要真行、窗口要 mapped；净系
+  二进制存在唔算；只喺新拉起嗰阵 raise 窗口，唔好每分钟抢
+  用户焦点）、`xset s off -dpms s noblank` 关 screensaver。
+- **dpkg lock（2026-12-16 19:35 实测）**：redeploy 后系统
+  os-intent replay apt-get 长时间揸住
+  `/var/lib/dpkg/lock-frontend`，直接 dpkg/apt 会 rc=2/100，
+  XFCE/sshd 装唔到。restore.sh/sshd.sh 嘅做法：用 Python
+  `fcntl.lockf` 等 lock，上限 300 秒；等到先装，lock race
+  （等完俾 replay 抢返）就重试到 deadline；apt 带
+  `-o DPkg::Lock::Timeout=300`；等唔到就 return 100 / exit 1
+  **loud 失败**等 watchdog 下一轮重试，唔好扮成功、唔好杀
+  replay、唔好删 lock file。sshd.sh 装完要验 `/usr/sbin/sshd`
+  真存在、127.0.0.1:2222 真 listen，先算成功。
+- **唔好喺 restore 运行期间改脚本**：bash 边行边读脚本文件，
+  改动令读取偏移，会跳步甚至语法错（试过成轮跳过 Xtigervnc
+  步骤）。要改就等一轮完、改完 `bash -n` 验语法、再等下一轮
+  日志确认；改 tunnel.sh/watchdog loop 要重启对应进程/unit
+  先加载新版（见第 5 节）。
 
-## 7. 验证清单（全部过先算完成）
+## 7. 验证清单（三层分开验，全部过先算完成）
 
-- [ ] 本地 RFB 认证：`rfb_test.py 127.0.0.1 5901`（读 pass.txt
-      做 VncAuth DES 挑战）回 `RFB-AUTH-OK` + ServerInit 尺寸/名。
-- [ ] 端到端：经 proxy CONNECT `<入口机>:<入口端口>` 读到
-      `RFB 003.008` banner（或 rfb_test_proxy 版全认证）。
-- [ ] 截图亲眼睇：`DISPLAY=:1 import -window root shot.png` 再读图——
-      中文桌面、壁纸、dock、Chrome 开到 baidu/google 冇证书警告、
-      五笔图标喺度。进程活着唔等于画面正常。
-- [ ] 用户真连到、见到同你截图一样嘅画面，先报完成。
-- [ ] 模拟故障实测自动恢复：SIGSTOP ssh 子进程模拟僵死、
-      杀 Xtigervnc 模拟 redeploy，watchdog 要自己恢复到端到端通。
-- [ ] 断线排查顺序：本地 5901 -> 本地 RFB 认证 -> tunnel.sh/ssh
-      子进程状态 -> 端到端 RFB。本地好、入口即断 = 僵死隧道，
-      杀 ssh 子进程；本地都唔通 = redeploy，跑 restore.sh。
+分清三层，唔好用一层嘅成功冒充另一层：
+**① 桌面活着**（本地进程+画面）≠ **② 隧道通**（端到端 RFB）
+≠ **③ 用户连到**（真人 viewer 入到、见到画面）。
+
+- [ ] ① 本地 RFB 认证：`rfb_test.py 127.0.0.1 5901`（读 pass.txt
+      做 VncAuth DES 挑战）回 `RFB-AUTH-OK` + ServerInit 尺寸/名；
+      Xtigervnc/XFCE/tunnel/WorkBuddy 进程喺 systemd unit 入面
+      （`systemctl is-active muse-vnc-watchdog`、进程 ppid/cgroup
+      唔系 cron session）。
+- [ ] ① 保活跨周期：同一批桌面进程 PID 跨多个 cron 周期
+      （至少跨 2–3 轮 3 分钟 cron）唔死，日志每分钟
+      `ok local=[RFB 003.008] e2e=[RFB 003.008]` 或超时后自己
+      恢复；如果每 3 分钟 `RESTORE NEEDED xfce=MISSING`，
+      即系桌面又生返入 session，未搞掂。
+- [ ] ② 端到端：经 proxy CONNECT `<入口机>:<入口端口>` 全认证
+      （唔净系 banner，要过 VncAuth + ServerInit），证明
+      blacklist 冇锁死用户路径。
+- [ ] ① 截图亲眼睇：`DISPLAY=:1 import -window root shot.png`
+      再读图——中文桌面、壁纸、dock、Chrome 开到 baidu/google
+      冇证书警告、五笔图标、WorkBuddy 主界面。进程活着唔等于
+      画面正常。
+- [ ] ③ 用户真连到、见到同你截图一样嘅画面，先报完成；用户
+      未确认之前只可以讲「服务端已验证，用户路径待确认」。
+- [ ] 模拟故障实测自动恢复：杀 tunnel ssh 子进程、杀
+      Xtigervnc 模拟 redeploy，watchdog 要自己恢复到端到端通；
+      proxy 慢超时嗰阵要见到 `NOT killing ssh`，唔系乱杀。
+- [ ] 断线排查顺序：本地 5901 -> 本地 RFB 认证 -> systemd unit
+      /进程 cgroup -> tunnel.sh/ssh 子进程年龄同状态 -> 端到端
+      RFB -> 日志分 timeout 定 fast failure。本地好、e2e 超时
+      = proxy/tailnet 慢，等佢自己恢复，唔好手动杀隧道；
+      本地都唔通 = redeploy/restore 未完，睇 watchdog.log
+      同 restore-apt.log（dpkg lock 等紧唔系死机）。
 
 ## 8. 撤销
 
 ```sh
-# 云端
-pkill -f tunnel_watchdog.sh; pkill -f tunnel.sh; pkill Xtigervnc; pkill xfce4-session
+# 云端（先停 systemd unit，唔停 cron ensure 会再拉起）
+systemctl stop muse-vnc-watchdog
+pkill -f tunnel.sh; pkill Xtigervnc; pkill xfce4-session
 # 入口机 (Windows, SSH 入去)
 netsh interface portproxy delete v4tov4 listenaddress=<入口机 Tailscale IP> listenport=15901
 netsh advfirewall firewall delete rule name=muse-cloud-vnc-15901
-# 删 cron vnc-tunnel-watchdog
+# 删 cron vnc-tunnel-watchdog、健康探针 hook、~/init.sh 入面 ensure 嗰行
 ```
 
 ## 9. 安全红线
 
-- VNC 密码、代理凭证、token：唔入 skill/memory/README/日志/报告；
-  密码只存 `pass.txt`（chmod 600），代理凭证只喺 runtime env 读。
+- VNC 密码、代理凭证、token、cookie、密钥：唔入 skill/memory/
+  README/日志/报告；密码只存 `pass.txt`（chmod 600），代理凭证
+  只喺 runtime env 同 `/run` tmpfs file（chmod 600）读。
 - VNC 只绑 127.0.0.1；入口 portproxy 只绑 Tailscale IP +
-  防火墙限 `100.64.0.0/10`；永不绑公网。
+  防火墙限 `100.64.0.0/10`；永不绑公网。`-UseBlacklist=0`
+  只可以同 localhost bind + VncAuth 一齐用。
+- **保活唔准用呢啲方法（2026-12-17 用户已知悉、Muse 已拒绝，
+  唔好再提议或偷偷开）**：① 唔装 muse-guardian（代码未过安全
+  检查，含自动放行审批卡、明文存密码/cookie 等功能）；② 唔开
+  任何「自动批准/自动放行」审批卡嘅工具，嗰样等于拆咗安全门；
+  ③ 唔将 muse.ai 登录 cookie 交俾任何第三方续命服务，cookie
+  等于账号锁匙；④ 唔装 muse-console/tcp-relay（网页控制台
+  解决唔到 VM/session 问题，仲多攻击面，现方案已覆盖）。
+  保活只用自己嘅 systemd + watchdog + 探针 + cron 兜底。
 - 唔好经用户正用紧嘅本地 PC 做打字中转去入口机；直连，或者
   讲明要佢先将边个窗口带到前台。远程 GUI 打字前截图确认前台
   机器/账号，一次一部机。
