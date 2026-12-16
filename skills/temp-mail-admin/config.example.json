@@ -1,0 +1,9 @@
+{
+  "_comment": "复制为同目录 config.json 后按需修改。admin_auth 是管理员密码（x-admin-auth 请求头），勿提交真实值到公开仓库。proxy 可留空；本机需要本地代理才能访问接口时填如 http://127.0.0.1:10809（或设环境变量 TEMPMAIL_PROXY）。",
+  "base_url": "https://xapi.joe1280.cc.cd",
+  "mail_ui": "https://webui.joe1280.cc.cd",
+  "admin_auth": "<admin password>",
+  "domain": "joe1280.cc.cd",
+  "proxy": "",
+  "timeout": 30
+}

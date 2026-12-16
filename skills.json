@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 38,
+  "count": 41,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -489,6 +489,40 @@
         "scripts/setup-warp-linux.sh",
         "scripts/setup-warp-windows.ps1",
         "scripts/warp-doctor.sh"
+      ]
+    },
+    {
+      "name": "pikpak-signup",
+      "path": "skills/pikpak-signup",
+      "description": "在已 Root + EdXposed + 抹机王的安卓设备上自动注册 PikPak 账号：抹机王一键新机换设备指纹 → 临时邮箱收验证码 → adb 模拟点击完成 PikPak 邮箱注册（含人机验证辅助）。触发词：注册 pikpak、注册 PikPak 账号、再注册几个 pikpak、批量注册 PikPak、pikpak 批量注册。当用户要求注册 / 新建 / 批量注册 PikPak 账号时使用本技能。",
+      "entry": "skills/pikpak-signup/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "config.example.json",
+        "references/ui-coordinates.md"
+      ]
+    },
+    {
+      "name": "sandbox-tailscale-ssh",
+      "path": "skills/sandbox-tailscale-ssh",
+      "description": "在无 systemd、无 /dev/net/tun 的云沙箱/Linux 容器中，用 Tailscale + sshd 搭建远程 SSH 访问通道，让用户从自己电脑连接并交互。当用户要求「远程连接这台云电脑」「配置 SSH」「Tailscale 组网」「内网穿透 SSH」「从本地连沙箱」「恢复掉线的 SSH」时使用。含用户态网络模式、端口转发、休眠唤醒后恢复、故障排查。",
+      "entry": "skills/sandbox-tailscale-ssh/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "references/tailscale-concepts.md",
+        "scripts/setup_tailscale_ssh.sh"
+      ]
+    },
+    {
+      "name": "temp-mail-admin",
+      "path": "skills/temp-mail-admin",
+      "description": "只用 admin 密码（x-admin-auth）走管理接口管理临时邮箱并读验证码：获取邮箱（新建/查询/复用地址）→ 读邮件 → 自动提取验证码，不需要也不保存每封邮箱的 jwt，无状态、跨会话跨机器都可用。当用户说「用 admin 拿个邮箱」「获取邮箱」「admin 读一下验证码」「读验证」「查一下邮箱有没有收到信」「重新拿个临时邮箱」「这个邮箱的验证码是多少」「管理后台看邮箱」或需要读任意历史邮箱的信件时使用本技能。",
+      "entry": "skills/temp-mail-admin/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "config.example.json",
+        "references/api-notes.md",
+        "scripts/tempmail_admin.py"
       ]
     }
   ]
