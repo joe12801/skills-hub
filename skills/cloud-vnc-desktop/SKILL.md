@@ -1,6 +1,6 @@
 ---
 name: cloud-vnc-desktop
-description: 喺 Muse 云端 VM 装中文 XFCE 桌面 + TigerVNC，经 SSH 反向隧道去用户一部入口机（tailnet），俾用户用 VNC 远程控制云端桌面；含 Chrome 证书修复、systemd 长驻保活（桌面唔可以生喺 cron session）、TigerVNC blacklist、egress proxy 超时唔乱杀隧道、本地代理 18080 死咗自动拉返兼重启 WorkBuddy 客户端、dpkg lock 等待，同 VM redeploy 后全自动恢复。用户想远程入 Muse 云端桌面、VNC 连唔上要恢复、云桌面 WorkBuddy 显示在线但手机操作唔到、或问云桌面保活时用。
+description: 喺 Muse 云端 VM 装中文 XFCE 桌面 + TigerVNC + 网页版 noVNC，经 SSH 反向隧道去用户一部入口机（tailnet），俾用户用 VNC app 或手机浏览器远程控制云端桌面；含 Chrome 证书修复、systemd 长驻保活（桌面唔可以生喺 cron session）、TigerVNC blacklist、egress proxy 超时唔乱杀隧道、本地代理 18080 死咗自动拉返兼重启 WorkBuddy 客户端、手机 WorkBuddy 显示离线/成排 htch-runtime 离线、手机未开 Tailscale 连唔到入口、dpkg lock 等待，同 VM redeploy 后全自动恢复。用户想远程入 Muse 云端桌面、VNC/noVNC 连唔上要恢复、云桌面 WorkBuddy 显示在线但手机操作唔到或显示离线、或问云桌面保活时用。
 ---
 
 # Cloud VNC Desktop（Muse 云端桌面 + VNC + 反向隧道）
@@ -11,6 +11,12 @@ description: 喺 Muse 云端 VM 装中文 XFCE 桌面 + TigerVNC，经 SSH 反�
 `<入口机>` = 用户一部长开嘅机（例子：138 Windows 服务器，Tailscale
 `100.100.139.86`，系例子唔系写死）；`<入口端口>` 例子 `15901`；
 多账号/多机时每部云 VM 分唔同入口端口同唔同 VNC 密码。
+
+> **⚠️ 手机入云桌面第一前提：手机必须开咗 Tailscale。**
+> 唔开/唔加 Tailscale，手机登入唔到云桌面——VNC app 同网页版
+> noVNC 都入唔到，因为入口系 tailnet 地址。开咗 Tailscale
+> 先入到。用户话手机连唔上，第一件事叫佢确认手机 Tailscale
+> 已连上，先好查云端（见 6.7）。
 
 ## 1. 前提同拓扑（点解要绕路）
 
@@ -323,7 +329,8 @@ failure 先郁）：
   CONNECT 探针（去 `www.workbuddy.cn:443`）。refused 即拉起；
   407（egress 凭证轮换失效）用新凭证重启；其他状态连续 2 次
   先重启；超时连续 3 次先重启（头一两次净 log 等下一轮，
-  egress 慢唔好误杀）。新 `proxy_fwd` 以 setsid 生喺 systemd
+  egress 慢唔好误杀）——慢失败门槛其后已提高到连续 10 轮，
+  见下面漏洞同补法。新 `proxy_fwd` 以 setsid 生喺 systemd
   unit cgroup 入面；启动前一刻先重读 `/run/muse-vnc-proxy.env`
   攞当前凭证，凭证唔写死、唔入日志/报告（`/run` 嗰份都可能
   系旧凭证，407 就系证据，唔好照抄旧值）。
@@ -339,7 +346,30 @@ failure 先郁）：
   restore 约 1 分钟拉返，07:08:16 本地+e2e RFB ok）。
   唔好为载入脚本改动随便重启 unit，除非接受约一分钟中断；
   改脚本前仲要确认冇 restore 运行紧（见 6.4）。
-- 实测证据（唔好夸大）：07:08:53 杀 `proxy_fwd`，07:09:16
+- **漏洞同补法（2026-12-17 07:16/07:30 真实发生，07:42 起修）**：
+  重启代理后当轮 probe 仍唔 ok（egress 慢）嗰阵，旧代码唔设
+  「已复活」标记，之后 probe ok 嗰轮就唔补重启客户端——欠账俾
+  人忘记，客户端长连接断咗都唔知。补法：①每次重启代理先写
+  欠账文件 `.proxy-client-restart-pending`，唔理当轮 probe 结果；
+  ②`proxy_client_guard.sh` 负责还账：欠账存在、或客户端进程
+  比当前 `proxy_fwd` 老（年龄判断，旧代码欠落嘅账都捉到），
+  而且 probe ok、600 秒冷却已过，先重启客户端；probe 唔 ok
+  或冷却内就保留欠账下轮再试，唔丢账；③guard 由
+  `health-check.sh`（hook 每 30 秒新鲜执行）调用，改完即生效，
+  唔使重启 unit 弹桌面；watchdog 新代码亦委托同一 guard
+  （unit 下次重启/redeploy 后生效）。guard 自己唔 spawn 长驻
+  进程，杀完客户端由 systemd watchdog 拉起，所以喺 hook/agent
+  session 行都安全。
+- **慢失败门槛提高**：probe timeout/error 系 egress 上游慢，
+  唔系本地 forwarder 死（07:25–07:35 e2e VNC 同期超时；杀
+  `proxy_fwd` 后 probe 照样 timeout/error，ok 系自己返嚟，
+  杀代理净系打断客户端连接，日志 ECONNREFUSED+timeout 洪水、
+  18080 堆约 95 条卡住 ESTAB）。所以 timeout/error/其他状态
+  要连续 10 轮（约 12–15 分钟）先最后手段重启代理；refused
+  （代理死）同 407（凭证轮换）维持即时重启，嗰条已验证路径
+  唔好郁。注意：watchdog loop 内存入面系旧代码，门槛改动要
+  unit 下次重启/redeploy 先生效；在此之前 guard 还账逻辑已
+  经由 health-check 生效，旧代码就算再杀代理，欠账都唔会丢。
   watchdog 侦测 refused、07:09:20 拉返（probe 200、新 pid
   喺 systemd cgroup），同轮重启客户端，日志 `v3/config` 200、
   `v2/report` 200，截图主界面已登录、无弹窗；其后两个周期
@@ -347,6 +377,134 @@ failure 先郁）：
   三层验证（第 7 节）最后一层要用户手机退出旧切换画面、
   重新入 htch-runtime 实测（旧会话系重启前发起，可能卡死；
   仲转圈就杀 app 重开），用户确认操作到先算完全恢复。
+
+### 6.6 网页版 noVNC（手机浏览器入桌面，2026-12-17 下午实测）
+
+用户 VNC app 连唔上、要求手机直接开网页入桌面时加呢层，唔好
+取代原 VNC 入口，两个入口并存、同一套 VncAuth 密码：
+
+```
+手机浏览器 (Tailscale)
+  -> <入口机 Tailscale IP>:16080        例 100.100.139.86:16080
+  -> 入口机 netsh portproxy -> 127.0.0.1:16080  (防火墙只准 100.64.0.0/10)
+  -> SSH 反向隧道 -R 16080:127.0.0.1:6080
+  -> 云 websockify 127.0.0.1:6080 (只 bind localhost)
+  -> Xtigervnc 127.0.0.1:5901 (VncAuth)
+```
+
+- 软件：Ubuntu noble 官方包 noVNC 1.3.0 + websockify 0.10.0，
+  解包持久化喺 `~/workspace/vnc-cloud/apps/novnc/`（同 Chrome/
+  WorkBuddy 一样 redeploy 唔使重装），deb 亦放入 `apt-cache/`
+  做离线后备；web root 加 `index.html` 跳转 `/` -> `vnc.html`。
+  唔好装来路不明包。
+- 启动 `novnc.sh`：`PYTHONPATH` 指去 apps/novnc 解包路径，
+  `python3 -m websockify --web=<novnc web root> 127.0.0.1:6080
+  127.0.0.1:5901`。进程生喺 systemd transient unit
+  `muse-novnc`（Restart=always），唔生喺 cron/agent session
+  （6.1 铁律同样适用）。
+- 入口机：加之前查 16080 未占用；portproxy 只绑 Tailscale IP、
+  防火墙规则（例 `muse-cloud-novnc-16080`）只准
+  `100.64.0.0/10`，**冇开公网**。公网暴露要用户另行批准，
+  唔好自作主张。隧道 `tunnel.sh` 加 `-R 16080:127.0.0.1:6080`；
+  改完要重启 tunnel 本身先生效（第 5 节），重启嗰阵 pkill
+  pattern 小心唔好匹配到自己个 shell（实测误杀过一次，隧道
+  断咗唔够一分钟，桌面冇事）。
+- 保活 `novnc_guard.sh`：探 `127.0.0.1:6080/vnc.html` HTTP 200；
+  refused 先（重）启 `muse-novnc`，超时/其他状态等 10 个周期
+  先重启（超时唔乱杀，同 6.3 一致）。由 `health-check.sh`
+  每 30 秒新鲜执行调用（改完即生效）、watchdog 每轮亦调用
+  （unit 下次重启/redeploy 生效）、`restore.sh` 第 6c 步
+  redeploy 后拉起。
+- 实测证据：本地 HTTP 200；经 tailnet 入口 HTTP 200；websocket
+  upgrade 回 101、第一帧 payload 系 `RFB 003.008`（证明
+  websocket 真连到 VNC 去到认证阶段，唔净系网页开到）；杀
+  websockify 模拟故障，systemd 8 秒内自动拉返、HTTP 200
+  恢复；用户手机浏览器 18:12 确认正常入到桌面（第 ③ 层
+  过关）。俾用户网址 plain text 一行，唔好净系卡片。
+
+### 6.7 手机连唔上：先分层，唔好乱重启云端
+
+2026-12-17 下午实测，用户手机连唔上 VNC，查完云端同入口都通，
+根因系手机未开 Tailscale：
+
+- 入口系 tailnet 地址，手机未连 Tailscale 就一定连唔到，
+  **VNC app 同网页 noVNC 都一样**，noVNC 解决唔到呢层，
+  唔好俾用户以为装咗网页版就唔使 Tailscale。
+- 分层证据：云端日志（xtigervnc.log）完全冇用户连接尝试、
+  冇密码错误记录，只有 watchdog 巡检探针，即系连接根本冇去
+  到云端，断喺用户设备去入口嗰段；watchdog e2e ok + 经入口
+  全认证实测成功，即系云端/隧道/入口转发/密码都冇问题，
+  唔好重启桌面。开咗 Tailscale 后 noVNC 即通，连接真去到
+  云端（日志有认证记录、画面数据出）。
+- **WorkBuddy 手机端唔行 Tailscale**，经腾讯服务器中转，
+  同 VNC/noVNC 入口系两条完全唔同嘅路，唔好混淆：手机
+  WorkBuddy 转圈/离线唔关 Tailscale 事（见 6.5/6.8），
+  VNC 连唔上先查 Tailscale。
+- 问用户攞证据顺序：用咩设备/app、报错截图原文、Tailscale
+  有冇连上、地址端口有冇打啱（例 `100.100.139.86:15901`，
+  有啲 app 分开填 IP 同端口，唔好填 5901）。云端先查日志
+  有冇连接尝试，再决定郁边层。
+
+### 6.8 手机 WorkBuddy 显示离线 / 成排 htch-runtime 离线
+
+2026-12-17 18:12–18:18 实测。症状：手机选择设备列表成排
+`htch-runtime` 全部显示离线，或者由转圈变直接显示离线；
+云桌面截图主界面已登录、无批准弹窗。分清三件事：
+
+- **成排离线设备系堆积，唔系故障**：每次 VM redeploy，
+  云端 WorkBuddy 都注册一个新设备，旧注册就变离线留喺列表
+  度堆积。唔好逐个试旧嘅；要入嘅系最新注册嗰个，佢在线
+  先入到。
+- **已登录 + 主服务 200 ≠ 长连接上线**（6.5 同一教训）：
+  客户端进程活着、已登录、`v3/config`/`v2/report` 200、
+  周期性 `edge-cloud/credentials` 请求，都只证明进程同
+  普通请求通；手机嗰条长连接/设备注册可以已经断咗，云端
+  日志冇手机切换/会话请求到达，手机就判定离线。唔系等
+  批准，唔好叫用户等弹窗。
+- 根因证据（嗰次）：egress 代理慢/唔稳，watchdog 18080
+  探针多次 error（未到 10 次重启门槛，冇乱杀代理）、daemon
+  日志多次 proxy CONNECT 未回就断、遥测持续超时；18080
+  约 130 条 ESTABLISHED、全机 168 条 FIN-WAIT-2，慢 egress
+  令连接堆积、长连接断咗又冇自己重新注册。
+- 修法：证据支持先温和重启 WorkBuddy 客户端一次（唔重启
+  桌面/VNC/隧道，唔登出），watchdog 自动用 `workbuddy.sh`
+  拉返；重启后验日志有 `signedIn=true`、
+  `conversation-sync/devices/online`、`devices/remote-view`
+  注册类请求，18080 ESTABLISHED 跌返约 20 条，截图已登录
+  无弹窗，watchdog 两轮本地+e2e RFB ok。
+- **手机端最终验证未完成，唔好冒充**：重启后要用户杀手机
+  app 重开、睇列表有冇一个 htch-runtime 变在线并入到，
+  先算完全恢复；如果全部仲离线，攞时间对日志，先再判断
+  手机旧会话/设备注册问题，唔好连环乱重启云端。
+
+### 6.9 VNC 密码：唔记得点处理、8 字符上限
+
+- 用户唔记得密码时，**唔好喺聊天文字/语音讲出密码值**
+  （会留喺对话记录）；安全表单入嘅值入保险库读唔返，
+  冇办法攞嚟改 VNC 密码，唔好俾呢个假选项。实际做法：
+  用户自己设定新密码后，用 `vncpasswd -f` 更新
+  `~/.vnc/passwd` 同 `pass.txt`（两个都 chmod 600）；
+  TigerVNC 每次认证读 PasswordFile，改密码唔使重启桌面。
+  `pass.txt` 放 workspace 持久位置，redeploy 后 restore
+  由佢重建 passwd，新密码唔会俾 redeploy 洗走。
+- **VncAuth 生效头 8 字符**（经典上限，passwd 文件 8 bytes）：
+  设定 10 字符密码实测，入全串得、入头 8 位都得；有啲
+  VNC app 只认 8 位嗰阵入头 8 位。讲清俾用户知，唔好
+  令佢以为打错。
+- 改完必须实测三样：新密码全串认证 OK、头 8 位 OK、旧
+  密码认证失败（auth result 1）；再经 noVNC 入口 websocket
+  认证入到 ServerInit。密码值唔入 skill/README/日志/报告。
+
+### 6.10 保活实测补充（2026-12-17 下午）
+
+- 13:37 VM 真 redeploy，无人值守自动恢复：13:39 桌面、
+  WorkBuddy、18080 代理起返，VNC 入口端到端通，其后每分钟
+  巡检 ok。即系「唔倾偈就断、要用户喊 Muse」嗰层真
+  redeploy 实测过关，唔净系模拟故障。
+- 17:03–17:07 egress 慢：watchdog 按新规则等够 10 轮先
+  重启代理（唔乱杀），guard 补重启客户端，17:09 WorkBuddy
+  自动拉返，巡检恢复 ok。慢 egress 期间 e2e 超时系预期，
+  唔好手动杀隧道/代理（6.3/6.5 原则再验证一次）。
 
 ## 7. 验证清单（三层分开验，全部过先算完成）
 
@@ -382,7 +540,16 @@ failure 先郁）：
       进程（见 6.5）。呢层过咗只算云端恢复；手机操作到系
       第 ③ 层，要用户手机重新入 htch-runtime 实测确认，
       唔好用云端 200 冒充手机已通。
-- [ ] 断线排查顺序：本地 5901 -> 本地 RFB 认证 -> systemd unit
+- [ ] noVNC 层：本地同经入口 HTTP 200、websocket 101 第一帧
+      `RFB 003.008`、杀 websockify 后 systemd 自动拉返；
+      用户手机浏览器（Tailscale 已连）入到见到桌面先算第 ③
+      层过关（见 6.6/6.7）。
+- [ ] 手机 WorkBuddy 离线：分清成排旧 htch-runtime 堆积
+      离线 vs 最新注册都离线；云端已登录/主服务 200 唔算
+      上线，要睇 devices/online 注册请求 + 用户手机列表
+      有一个变在线并入到（见 6.8，未确认唔好冒充）。
+- [ ] 断线排查顺序：用户设备 Tailscale 有冇连（VNC/noVNC
+      先查呢样，见 6.7）-> 本地 5901 -> 本地 RFB 认证 -> systemd unit
       /进程 cgroup -> tunnel.sh/ssh 子进程年龄同状态 -> 端到端
       RFB -> 日志分 timeout 定 fast failure。本地好、e2e 超时
       = proxy/tailnet 慢，等佢自己恢复，唔好手动杀隧道；
@@ -395,9 +562,13 @@ failure 先郁）：
 # 云端（先停 systemd unit，唔停 cron ensure 会再拉起）
 systemctl stop muse-vnc-watchdog
 pkill -f tunnel.sh; pkill Xtigervnc; pkill xfce4-session
+# noVNC（有装先做）：停 unit、tunnel.sh 删 -R 16080 后重启 tunnel
+systemctl stop muse-novnc
 # 入口机 (Windows, SSH 入去)
 netsh interface portproxy delete v4tov4 listenaddress=<入口机 Tailscale IP> listenport=15901
 netsh advfirewall firewall delete rule name=muse-cloud-vnc-15901
+netsh interface portproxy delete v4tov4 listenaddress=<入口机 Tailscale IP> listenport=16080
+netsh advfirewall firewall delete rule name=muse-cloud-novnc-16080
 # 删 cron vnc-tunnel-watchdog、健康探针 hook、~/init.sh 入面 ensure 嗰行
 ```
 
