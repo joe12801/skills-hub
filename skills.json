@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 41,
+  "count": 43,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -526,6 +526,30 @@
         "config.example.json",
         "references/api-notes.md",
         "scripts/tempmail_admin.py"
+      ]
+    },
+    {
+      "name": "baidu-pan-share",
+      "path": "skills/baidu-pan-share",
+      "description": "给片名（或分享链接），找百度网盘资源 → 校验内容 → 转存到自己的百度网盘 /YYYY/MM/DD → 生成永久分享链接并回验。主通道用 curl_cffi 纯 HTTP 直取 SeedHub 的真实 panLink（几秒出结果，不用开浏览器；scripts/seedhub_links.py，403 时 --browser 兜底），备用内置联网搜索抠贴吧摘要；校验/转存/分享全走百度网盘连接器 file_sharelink_* 工具。当用户说\"找XX的百度网盘链接\"\"百度盘资源\"\"百度网盘提取码\"\"转存到我网盘再发我链接\"\"seedhub 百度\"时使用。触发词：百度网盘、百度盘、pan.baidu.com、提取码、百度网盘转存、百度网盘分享链接。",
+      "entry": "skills/baidu-pan-share/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "scripts/seedhub_cookie.py",
+        "scripts/seedhub_links.py"
+      ]
+    },
+    {
+      "name": "quark-pan-share",
+      "path": "skills/quark-pan-share",
+      "description": "给片名（或分享链接），找夸克网盘资源 → 匿名校验内容 → 转存到自己的夸克网盘 → 生成公开永久分享并回验。找候选双通道：lovebits 三个聚合 JSON 接口（scripts/find_quark.py，免登录秒出）+ SeedHub 纯 HTTP 直取（scripts/seedhub_links.py，curl_cffi，收录最多，不用开浏览器）；内容校验用 scripts/quark_direct.py ls（匿名）；转存/分享用 quarkclouddrive CLI（node scripts/quark-drive.cjs）。当用户说\"找XX的夸克网盘链接\"\"夸克资源\"\"夸克分享\"\"转存到夸克再发我链接\"\"pan.quark.cn\"时使用。触发词：夸克网盘、夸克链接、pan.quark.cn、夸克资源、夸克分享、夸克转存。",
+      "entry": "skills/quark-pan-share/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "scripts/find_quark.py",
+        "scripts/quark_direct.py",
+        "scripts/seedhub_cookie.py",
+        "scripts/seedhub_links.py"
       ]
     }
   ]
