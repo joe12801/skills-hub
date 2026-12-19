@@ -27,6 +27,8 @@ description: 按片名搜索影视资源并同时转存到百度网盘和夸克�
   - 百度线：`https://pan.baidu.com/s/1<surl>?pwd=<提取码>`
   - 夸克线：`https://pan.quark.cn/s/<pwd_id>?pwd=<提取码>`
 - **不要调用剪贴板工具**（用户明确要求：不弹剪贴板，回复裸链接后用户自己长按复制即可）。
+- **每条链接之间用空行隔开**（用户 2026-12-19 要求）：百度线和夸克线分成两个独立段落，中间空一行，避免手机上一起框选/长按复制时把两条都选进去。多部片同理，每条链接都是独立段落。
+- **每条链接前加平台标注**（用户 2026-12-19 要求）：百度线写「百度网盘链接：」，夸克线写「夸克网盘链接：」，标注独占一行、链接另起一行，方便区分和各自长按复制。标注本身是纯文字提示，不算冗余说明，保留。
 - 多部影片各给一组链接（百度一条 + 夸克一条），每条前只带片名一行。
 - **同时发布**：百度链接发 bdlink（第 7 步），夸克链接发 qlink（「夸克线」章节）。两边都逐片一条。
 
@@ -229,9 +231,15 @@ curl -sS -k -A "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebK
 2. **预览**：`python3 quark_cli.py peek "<链接>"`，确认是正片/完整版。
 3. **归档目录**：`影视总库`，fid 固定为 **`f5eed1f72d1b4f10a24080937c165834`**（已建好，直接用）。它只是**存放容器**，不再整体分享。每部片子转存后会在其下形成独立子目录。
    - 若哪天 `find "影视总库"` 查不到（被删/换号），再用 `python3 quark_cli.py mkdir "影视总库"` 重建并更新此 fid。
-4. **转存**：`python3 quark_cli.py save <pwd_id> f5eed1f72d1b4f10a24080937c165834`。第二参数是目标 fid（影视总库），省略则落「来自：分享」。
-5. **找到该片子目录 fid**：`python3 quark_cli.py list f5eed1f72d1b4f10a24080937c165834`，输出里找刚转存进来的那个目录（按片名辨认），记下它的 `fid`。**只分享这个子目录，不分享影视总库本身。**
-6. **单独分享该片**：`python3 quark_cli.py share <该片子目录fid>`（默认带提取码、永久有效）。输出 `JSON:` 行含 `pwd_id` 和 `passcode`，拼成裸链 `https://pan.quark.cn/s/<pwd_id>?pwd=<passcode>`。
+4. **转存（优先只存单个最优文件）**：夸克源常是多版本整包（含 4K 30GB+），整包转存很占空间。用 `--fids` 只存挑中的那个文件：
+   ```bash
+   python3 quark_cli.py save <pwd_id> f5eed1f72d1b4f10a24080937c165834 --fids <文件fid>
+   ```
+   - 文件 fid 来自第 2 步 peek（展开到文件层级）：`python3 quark_cli.py peek "<链接>" <子目录fid>` 列出文件及 fid/大小，挑体积合理、版本好的那个（多人分享优先选较小版本，别人空间有限）。
+   - 若分享顶层直接就是文件（无子目录包裹），或确实要整包，则省略 `--fids`：`python3 quark_cli.py save <pwd_id> f5eed1f72d1b4f10a24080937c165834`。
+   - `--fids` 支持多个，逗号分隔；**必须放在目标 fid 之后**。
+5. **定位刚存进来的文件/目录 fid**：`python3 quark_cli.py list f5eed1f72d1b4f10a24080937c165834`（或 `find "<片名关键词>"`），找到刚转存的那个文件/目录，记下 `fid`。**只分享它本身，不分享影视总库。**
+6. **单独分享该片**：`python3 quark_cli.py share <该文件/目录fid>`（默认带提取码、永久有效）。输出 `JSON:` 行含 `pwd_id` 和 `passcode`，拼成裸链 `https://pan.quark.cn/s/<pwd_id>?pwd=<passcode>`。
    - 有效期：夸克 `expired_type` 枚举 `1=永久 2=1天 3=7天 4=30天`，用**永久**（默认 `--days 1` 即 expired_type=1=永久，别传 `--days 10`，夸克没有 10 天档）。
 7. **验证**：`curl -sS -k -A "<iPhone UA>" -L -o /dev/null -w "%{http_code}\n" "https://pan.quark.cn/s/<pwd_id>?pwd=<passcode>"`，200 即可。
 8. **发布到 qlink**（每片一条，note 用随机编号 q## 不带片名）：
@@ -247,7 +255,7 @@ curl -sS -k -A "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebK
 ```bash
 python3 quark_cli.py cap                          # 登录态/容量（开工检查用）
 python3 quark_cli.py peek "<链接|pwd_id>"          # 预览别人分享内容
-python3 quark_cli.py save <pwd_id> [目标fid]       # 转存到指定目录
+python3 quark_cli.py save <pwd_id> [目标fid] [--fids f1,f2]  # 转存；--fids 只存指定文件(放目标fid后)
 python3 quark_cli.py list [fid]                    # 列目录
 python3 quark_cli.py find "<关键词>"               # 全盘搜索（找总目录 fid）
 python3 quark_cli.py mkdir "<名字>" [父fid]        # 建目录
@@ -284,8 +292,15 @@ python3 ~/.codebuddy/skills/lovebits-netdisk/scripts/share_ledger.py due
 ## 回复模板
 
 ```
+
+百度网盘链接：
+
 https://pan.baidu.com/s/1pwHR_NQwPiszXKirJecf9A?pwd=c6k2
+
+夸克网盘链接：
+
 https://pan.quark.cn/s/abc1234567?pwd=a1b2
+
 ```
 
 按用户要求**只回裸链接**（不带片名/提取码说明/有效期等冗余文字）；百度链接发 bdlink、夸克链接发 qlink，两边都逐片一条。多部片各回一组。某条线无源就只回有源那条并说明。任一步失败就写清卡在哪、原因、补救办法。

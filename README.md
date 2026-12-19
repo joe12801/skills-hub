@@ -55,7 +55,7 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | [`quark-daily-random-transfer`](skills/quark-daily-random-transfer) | 从列有夸克网盘链接的网页取指定位置（默认第一个）链接，经浏览器转存到当天日期目录（/YYYY/MM/DD）；可设每天 8:00–22:00 之间随机一次自动执行（hook 每分钟轮询抽随机时刻），同一链接去重跳过，保存后进目录核对。附随机触发脚本模板与断电/登录中断续跑规则，与百度版各用独立 hook 和状态文件。 |
 | [`netdisk-daily-random-transfer`](skills/netdisk-daily-random-transfer) | 百度 + 夸克合一版：从各自来源网页取指定位置（默认第一个）链接，经浏览器转存到当天日期目录（/YYYY/MM/DD）；两个网盘各设每天 8:00–22:00 之间随机一次自动执行（各自独立 hook、状态文件和去重），保存后进目录核对。附百度、夸克两个随机触发脚本模板。 |
 | [`quark-to-baidu`](skills/quark-to-baidu) | 把夸克网盘的资源搬运到百度网盘：整目录/单文件/分享链接三种来源，自动下载+上传，支持断点续跑、同名跳过、失败重试。 |
-| [`lovebits-netdisk`](skills/lovebits-netdisk) | 按片名搜索影视资源并同时转存到百度网盘和夸克网盘，两边都每部片子一条独立链接：百度线（lovebits/pansou → 转存 → 随机命名 → 分享文件 → 发 bdlink），夸克线（pansou quark 源 → 转存到影视总库 → 每部片子单独分享 → 发 qlink）。含 10 天有效期台账与到期清理。 |
+| [`lovebits-netdisk`](skills/lovebits-netdisk) | 按片名搜索影视资源并同时转存到百度网盘和夸克网盘，两边都每部片子一条独立链接：百度线（lovebits/pansou → 转存 → 随机命名 → 分享文件 → 发 bdlink），夸克线（pansou quark 源 → 用 `--fids` 只存单个最优文件 → 影视总库 → 每部片子单独分享 → 发 qlink）。含 10 天有效期台账与到期清理、pansou 官方源/南大代理互兜底。回复按「百度网盘链接：」「夸克网盘链接：」分平台标注、每条链接间空行分隔。 |
 | [`seedhub-baidu`](skills/seedhub-baidu) | 给片名，查 DuckDuckGo HTML 端点（摘要里自带百度网盘链接与提取码，无需浏览器、不受 Cloudflare 影响），验证文件内容后转存到当天日期目录（/YYYY/MM/DD）、生成永久分享短链。附百度网盘接口的真实坑：`errno:0` 不代表内容正确。 |
 | [`seedhub-quark`](skills/seedhub-quark) | 给片名或分享链接，搜出网盘资源 → 验证内容 → 挑一条小体积 1080p → 返回一条能直接粘进 nPlayer / VLC 的 https 播放地址。**双通道**：夸克全程免登录给 HLS `.m3u8` 转码流（约 3h）；百度复用本机 `bdpan` CLI 登录态给**原画** dlink（约 8h）。两条都不转存。含两家的实测边界：夸克 `video_preview` 可播而 `file/download` 全 401；百度 dlink 必须追加 `&access_token=` 否则 403 `31045`，加完才 `302→CDN→206 video/mp4`。 |
 

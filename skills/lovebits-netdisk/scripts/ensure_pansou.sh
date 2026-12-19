@@ -30,11 +30,21 @@ if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx pansou; then
   docker rm -f pansou >/dev/null 2>&1
 fi
 
-# 确保镜像存在（官方 ghcr 源常 TLS 超时，优先南大代理）
+# 确保镜像存在：先试官方 ghcr，失败再试南大代理；两个都失败才报错。
+# （实测两者会交替故障：官方偶发 TLS 超时、南大代理偶发 502，互为兜底）
 if ! docker image inspect "$IMG_ORIG" >/dev/null 2>&1; then
-  echo "镜像不存在，从南大代理拉取..."
-  timeout 240 docker pull "$IMG_MIRROR" || { echo "镜像拉取失败"; exit 1; }
-  docker tag "$IMG_MIRROR" "$IMG_ORIG"
+  echo "镜像不存在，先试官方 ghcr 源..."
+  if timeout 180 docker pull "$IMG_ORIG"; then
+    echo "官方源拉取成功"
+  else
+    echo "官方源失败，回退南大代理..."
+    if timeout 240 docker pull "$IMG_MIRROR"; then
+      docker tag "$IMG_MIRROR" "$IMG_ORIG"
+      echo "南大代理拉取成功"
+    else
+      echo "镜像拉取失败（官方源与南大代理都不可用）"; exit 1
+    fi
+  fi
 fi
 
 echo "创建 pansou 容器..."

@@ -150,13 +150,16 @@
     {
       "name": "lovebits-netdisk",
       "path": "skills/lovebits-netdisk",
-      "description": "在 lovebits.uk（小小千）资源站登录、按片名搜索并提取百度网盘链接，再经百度网盘连接器转存到本人网盘、清洗文件名、生成手机可识别的分享短链。当用户提到 lovebits、小小千、lovebits.uk、该站账号登录、按片名找网盘资源、把搜到的资源转存并分享、或给出「资源站搜片 → 存网盘 → 发链接」这类需求时使用。",
+      "description": "按片名搜索影视资源并同时转存到百度网盘和夸克网盘，生成分享链接发布到网页。百度线：lovebits.uk/pansou 搜源 → 百度网盘连接器转存 → 随机命名 → 分享文件 → 发 bdlink.994938.xyz。夸克线：pansou quark 源搜夸克链接 → 夸克 CLI 转存到影视总库 → 每部片子单独分享 → 发 qlink.994938.xyz。当用户提到搜片、转存、lovebits、小小千、pansou、夸克网盘、发链接、发布页等需求时使用。",
       "entry": "skills/lovebits-netdisk/SKILL.md",
       "files": [
         "SKILL.md",
         "config.example.json",
         "references/api.md",
-        "scripts/lb.py"
+        "scripts/ensure_pansou.sh",
+        "scripts/lb.py",
+        "scripts/pansou_search.py",
+        "scripts/share_ledger.py"
       ]
     },
     {
