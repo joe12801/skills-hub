@@ -5,7 +5,7 @@ display_name: 拼多多订单物流与取件码
 description_zh: 虚拟桌面真实 Chrome 短信登录一次 → 导出 Cookie → 纯 HTTP 秒查订单的快递单号、物流轨迹与取件码（多多买菜除外）。
 description_en: Log in once to Pinduoduo mobile H5 in a real Chrome window, export cookies over CDP, then pull orders, tracking numbers, logistics traces and pickup codes over plain HTTP in about 2 seconds.
 metadata:
-  version: 1.1.0
+  version: 1.1.1
   tags:
     - pinduoduo
     - logistics
@@ -99,7 +99,7 @@ python {baseDir}/scripts/pdd_check.py
 输出文件（默认目录 `~/.pdd-logistics/`，可用环境变量 `PDD_DATA_DIR` 改）：
 
 - `pdd_fast.md`：人看的报告（表 + 每单轨迹全文）
-- `pdd_fast.json`：结构化全量数据
+- `pdd_fast.json`：结构化全量数据；每条订单额外带 `shortName`（物品简称：去掉开头营销词/括号后取前 8 个字，含英文按空格取整词，如「谷歌 Chromecast」「OPPO VOOC闪充充电器」），报告表格与控制台 `>>>` 摘要行都用它
 - `cookies_export.json`：登录 Cookie（敏感）
 - `diag/check_login_ready.png`：等登录时的虚拟窗口截图
 
@@ -107,7 +107,7 @@ python {baseDir}/scripts/pdd_check.py
 
 ## 3. 向用户汇报
 
-- 有取件码的单：商品 / 店铺 / 实付 / 快递公司 / 单号 / **取件码** / 取件点（`cabinetCompany` + `cabinetAddress`）/ 状态与签收时间
+- 有取件码的单：物品（用 `shortName`，一眼知道是什么，别贴整条标题）/ 店铺 / 实付 / 快递公司 / 单号 / **取件码** / 取件点（`cabinetCompany` + `cabinetAddress`）/ 状态与签收时间
 - 无单号的单：按 `statusPrompt` 说明（待发货 / 退款成功 / 交易已取消）
 - 多多买菜单：明确说「提货码网页读不到，需在拼多多 App 查看」，可以提醒「到自提点报手机号后四位取货」
 

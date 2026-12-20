@@ -106,15 +106,45 @@ def get(s, url):
     return r, (time.time() - t0) * 1000
 
 
+_LEAD_RE = re.compile(
+    r"^(?:【[^】]{0,12}】\s*|\[[^\]]{0,12}\]\s*|"
+    r"(?:适用|适配|专用|全新|正品|包邮|现货|官方|新款|原装|二手|闲置|特价|清仓|爆款|进口|国产|促销|热卖|旗舰|同款)+\s*)+"
+)
+
+
+def short_name(name, n=8):
+    """物品简称：去掉开头营销词/括号后取前面几个字（含英文时按空格取整词），方便一眼认出是什么东西"""
+    s = re.sub(r"\s+", " ", (name or "")).strip()
+    orig = s
+    for _ in range(3):
+        t = _LEAD_RE.sub("", s).strip()
+        if not t or t == s:
+            break
+        s = t
+    s = s or orig
+    if len(s) <= n:
+        return s
+    if " " in s:
+        acc = ""
+        for tok in s.split(" "):
+            if len(acc) >= n:
+                break
+            acc = f"{acc} {tok}".strip()
+        if len(acc) <= max(n + 10, 16):
+            return acc
+    return s[:n] + "…"
+
+
 def parse_orders(raw):
     """ordersStore.orders -> 记录列表（多多买菜聚合单保留为一条 type=多多买菜）"""
     store = raw.get("ordersStore", {})
     out = []
     for o in store.get("orders", []):
         if o.get("orders"):  # 多多买菜聚合单：保留记录，不抓物流
+            names = "、".join((g.get("goodsName") or "")[:14] for so in o["orders"] for g in (so.get("orderGoods") or []))
             out.append({
                 "orderSn": o.get("orderSn"), "mall": (o.get("mall") or {}).get("mallName"),
-                "goodsName": "、".join((g.get("goodsName") or "")[:14] for so in o["orders"] for g in (so.get("orderGoods") or [])),
+                "goodsName": names, "shortName": short_name(names),
                 "amount": (o.get("displayAmount") or 0) / 100,
                 "statusPrompt": o.get("orderStatusPrompt"), "type": "多多买菜",
                 "trackingNumber": None, "orderLinkUrl": o.get("orderLinkUrl"),
@@ -126,6 +156,7 @@ def parse_orders(raw):
             "orderSn": o.get("orderSn"),
             "mall": (o.get("mall") or {}).get("mallName"),
             "goodsName": g.get("goodsName"),
+            "shortName": short_name(g.get("goodsName")),
             "spec": g.get("spec"),
             "qty": g.get("goodsNumber"),
             "amount": (o.get("orderAmountCent") or 0) / 100 if o.get("orderAmountCent") else o.get("orderAmount"),
@@ -242,7 +273,7 @@ def main():
     write_md(result)
     log(f"DONE in {total:.2f}s -> {OUT / 'pdd_fast.json'} / {OUT / 'pdd_fast.md'}")
     for e in express:
-        print("  >>>", e.get("mall"), "|", e.get("shippingName"), "|", e["trackingNumber"],
+        print("  >>>", e.get("shortName") or short_name(e.get("goodsName")), "|", e.get("mall"), "|", e.get("shippingName"), "|", e["trackingNumber"],
               "| 取件码:", e.get("pickupCode"), "|", e.get("cabinetCompany"), e.get("cabinetAddress"))
     return result
 
@@ -251,13 +282,14 @@ def write_md(r):
     L = ["# 拼多多订单物流（快速版 · Cookie + HTTP）", ""]
     L.append(f"- 提取时间：{r['fetchedAt']}（uid {r.get('uid')}）｜总耗时 **{r['elapsedSec']}s**")
     L.append("")
-    L.append("| 商品 | 店铺 | 实付 | 快递 | 单号 | 取件码 | 取件点 |")
+    L.append("| 物品 | 店铺 | 实付 | 快递 | 单号 | 取件码 | 取件点 |")
     L.append("|---|---|---|---|---|---|---|")
     for e in r["express"]:
-        L.append(f"| {(e.get('goodsName') or '')[:26]} | {e.get('mall')} | ￥{e.get('amount')} | {e.get('shippingName')} | {e['trackingNumber']} | **{e.get('pickupCode') or '-'}** | {e.get('cabinetCompany') or ''} {e.get('cabinetAddress') or ''} |")
+        L.append(f"| {e.get('shortName') or short_name(e.get('goodsName'))} | {e.get('mall')} | ￥{e.get('amount')} | {e.get('shippingName')} | {e['trackingNumber']} | **{e.get('pickupCode') or '-'}** | {e.get('cabinetCompany') or ''} {e.get('cabinetAddress') or ''} |")
     L.append("")
     for e in r["express"]:
-        L.append(f"## {e.get('mall')} — {(e.get('goodsName') or '')[:40]}")
+        L.append(f"## {e.get('shortName') or short_name(e.get('goodsName'))}（{e.get('mall')}）")
+        L.append(f"- 商品：{e.get('goodsName') or '-'}")
         L.append(f"- 订单 `{e['orderSn']}`｜{e.get('spec') or '-'} ×{e.get('qty')}｜￥{e.get('amount')}")
         L.append(f"- 快递：{e.get('shippingName')} `{e['trackingNumber']}`｜取件码 **{e.get('pickupCode') or '未显示'}**")
         L.append(f"- 取件点：{e.get('cabinetCompany') or '-'} {e.get('cabinetAddress') or ''}")
@@ -268,7 +300,7 @@ def write_md(r):
         L.append("")
     L.append("## 无快递单号订单")
     for o in r["others"]:
-        L.append(f"- `{o['orderSn']}`｜{o.get('mall')}｜{(o.get('goodsName') or '')[:30]}｜￥{o.get('amount')}｜{o.get('statusPrompt')}"
+        L.append(f"- `{o['orderSn']}`｜{o.get('mall')}｜{o.get('shortName') or short_name(o.get('goodsName'))}｜￥{o.get('amount')}｜{o.get('statusPrompt')}"
                  + (f"｜详情被拦={o.get('detailBlocked')}｜线索={o.get('detailCodeHints')}" if "detailBlocked" in o else ""))
     (OUT / "pdd_fast.md").write_text("\n".join(L), encoding="utf-8")
 
