@@ -1,0 +1,15 @@
+{
+  "host": "203.0.113.10",
+  "port": 22,
+  "user": "your-ssh-user",
+  "password": "YOUR_SSH_PASSWORD",
+  "sudo_password": "",
+  "remote_dir": "~/.gv-tools",
+  "profile_dir": "~/.gv-profile",
+  "display": ":99",
+  "cdp_port": 9450,
+  "chrome_bin": "",
+  "voice_account": "you@gmail.com",
+  "voice_password": "",
+  "voice_number": ""
+}

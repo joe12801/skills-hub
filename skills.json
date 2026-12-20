@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 45,
+  "count": 46,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -580,6 +580,25 @@
         "scripts/start_cdp_chrome.sh",
         "scripts/pdd_accounts.py",
         "scripts/pdd_all.py"
+      ]
+    },
+    {
+      "name": "google-voice-caller",
+      "path": "skills/google-voice-caller",
+      "description": "用一台远程 Linux 服务器上已登录的 Chrome 里的 Google Voice 自动外呼并播报语音：edge-tts 合成语音 → PulseAudio 虚拟麦克风注入 → CDP 驱动拨号、检测接通、循环播报、挂断；附带余额/扣费查询与服务器端 Cookie 每日定时刷新。当用户说「用 Google Voice 打电话」「GV 打电话通知」「给这个号码打电话并播报一段话」「语音通知」「google voice caller」「再打一遍」「查一下 GV 余额 / 扣了多少钱」「刷新 GV Cookie」时使用；也用于首次在远程服务器上部署整套 Google Voice 外呼环境（Xvfb + Chrome + PulseAudio 虚拟麦克风 + 登录 + cron）。不适用：普通手机/座机拨号、发短信、WhatsApp/微信语音，以及没有远程 Linux 服务器或没有 Google Voice 账号的场景。",
+      "entry": "skills/google-voice-caller/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "config.example.json",
+        "references/pitfalls.md",
+        "scripts/gv.py",
+        "scripts/remote/act.py",
+        "scripts/remote/callflow.py",
+        "scripts/remote/ck_verify.py",
+        "scripts/remote/gen_tts.sh",
+        "scripts/remote/launch_chrome.sh",
+        "scripts/remote/refresh_cookies.sh",
+        "scripts/remote/setup_remote.sh"
       ]
     }
   ]
