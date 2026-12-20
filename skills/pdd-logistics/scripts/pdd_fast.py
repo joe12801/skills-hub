@@ -8,21 +8,28 @@ pdd_fast.py —— 拼多多订单物流快速提取（Cookie + 纯 HTTP，reque
   3) 对每个有 trackingNumber 的订单，GET goods_express.html -> 解析 rawData 里的取件码/轨迹
 
 数据目录：环境变量 PDD_DATA_DIR，默认 ~/.pdd-logistics
+多账号：环境变量 PDD_ACCOUNT=<name>（或命令行 --account <name>），
+        数据目录自动变为 ~/.pdd-logistics/accounts/<name>/、CDP 端口自动派生（见 pdd_accounts.py）
 CDP 地址：环境变量 PDD_CDP_PORT（默认 9444）或 PDD_CDP_URL
 输出：<数据目录>/pdd_fast.json、<数据目录>/pdd_fast.md
 
 Cookie 失效时：会自动重新从 Chrome 导出；若 Chrome 不在，提示先启动（见 start_cdp_chrome.bat）。
-完整的「体检 + 自愈 + 等登录」请用入口 pdd_check.py。
+完整的「体检 + 自愈 + 等登录」请用入口 pdd_check.py；多账号批量用 pdd_all.py。
 """
 import asyncio, json, os, re, sys, time
 from pathlib import Path
 from urllib.parse import quote
 import requests
 
-OUT = Path(os.environ.get("PDD_DATA_DIR") or (Path.home() / ".pdd-logistics"))
+import pdd_accounts
+
+pdd_accounts.prescan_argv()          # 先认领 --account <name>，再算路径/端口
+CFG = pdd_accounts.resolve()
+ACCOUNT = CFG["account"]
+OUT = CFG["data_dir"]
 OUT.mkdir(parents=True, exist_ok=True)
 COOKIE_FILE = OUT / "cookies_export.json"
-CDP_URL = os.environ.get("PDD_CDP_URL") or f"http://127.0.0.1:{os.environ.get('PDD_CDP_PORT', '9444')}"
+CDP_URL = (os.environ.get("PDD_CDP_URL") or "").strip() or CFG["cdp_url"]
 UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
 
 
@@ -215,6 +222,7 @@ def parse_express(html):
 
 def main():
     t_start = time.time()
+    log(f"account={ACCOUNT} data={OUT} cdp={CDP_URL}")
     cookies = load_cookies()
     s = make_session(cookies)
     log(f"cookies loaded: {len(cookies)}")
@@ -264,6 +272,7 @@ def main():
     total = time.time() - t_start
     result = {
         "fetchedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "account": ACCOUNT,
         "uid": raw.get("ordersStore", {}).get("uid"),
         "elapsedSec": round(total, 2),
         "orders": orders, "express": express, "others": others,
@@ -280,7 +289,7 @@ def main():
 
 def write_md(r):
     L = ["# 拼多多订单物流（快速版 · Cookie + HTTP）", ""]
-    L.append(f"- 提取时间：{r['fetchedAt']}（uid {r.get('uid')}）｜总耗时 **{r['elapsedSec']}s**")
+    L.append(f"- 账号：**{r.get('account') or ACCOUNT}**｜提取时间：{r['fetchedAt']}（uid {r.get('uid')}）｜总耗时 **{r['elapsedSec']}s**")
     L.append("")
     L.append("| 物品 | 店铺 | 实付 | 快递 | 单号 | 取件码 | 取件点 |")
     L.append("|---|---|---|---|---|---|---|")

@@ -102,3 +102,5 @@ res = await (await b.new_browser_cdp_session()).send("Storage.getCookies")
 13. **敏感数据**：`cookies_export.json`（`PDDAccessToken`）、`profile_xdesk/`、输出里的收货人姓名/电话/地址都不要提交到仓库或贴到对话里；技能本身只带脚本和文档。
 14. **`window.rawData` 里可能有多处赋值**（如页面先 `window.rawData = null` 再由框架填充），用「`window.rawData =` 第一个 `{` + 花括号配对」解析时，遇到 `null` 要跳过或直接断言 `ordersStore` 存在，否则 `json.loads` 报 `Extra data`。
 15. **`PDD_DATA_DIR` 默认是 `~/.pdd-logistics`**（不在技能目录里），装到只读目录或重装技能都不影响已有数据/登录态。
+16. **多账号 = 多套独立环境，不是一个 Chrome 里登两个号。** 登录态就是单个 `PDDAccessToken` Cookie，同 profile 后登的会顶掉前一个。`PDD_ACCOUNT=<name>`（或 `pdd_check.py --account <name>`）自动派生：数据目录 `~/.pdd-logistics/accounts/<name>/`、Chrome profile `<该目录>/profile_xdesk`、CDP 端口（default 9444，新账号从 9445 起分配并固定写入 `~/.pdd-logistics/accounts.json`）。每账号一个 Chrome 实例（约 200–400MB 内存）；**起 Chrome 与跑脚本必须带同一个 `PDD_ACCOUNT`**（`start_cdp_chrome.sh/.bat` 已自动识别并打印实际端口/目录）。`PDD_DATA_DIR` / `PDD_CDP_PORT` 显式设置时优先级最高。
+17. **多账号别同时高频请求。** `pdd_all.py` 默认顺序执行（`--parallel` 最多 4 并发）；同一出口 IP 短时间多号请求更容易触发风控（「活动太火爆」）。各账号的 Cookie / 报告 / 截图都在各自数据目录，`~/.pdd-logistics/pdd_fast.*` 只属于 default。

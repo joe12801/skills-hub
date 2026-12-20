@@ -569,7 +569,7 @@
     {
       "name": "pdd-logistics",
       "path": "skills/pdd-logistics",
-      "description": "查拼多多（手机 H5：mobile.pinduoduo.com / mobile.yangkeduo.com）订单的快递单号、物流轨迹与取件码。做法是全程两步——先在虚拟桌面/真实有头 Chrome 里用手机号+短信验证码登录一次（拼多多 H5 没有扫码登录），经 CDP 导出 Cookie 存到本地，之后纯 HTTP（requests）请求服务端渲染页面并解析 window.rawData，约 1–2 秒拿完订单列表与每单物流页；取件码在物流页 rawData 的 store.cabinetData.code；报告/JSON 带物品简称 shortName（去开头营销词后取前 8 个字）。入口 scripts/pdd_check.py 一条命令完成「重导 Cookie → 体检 → 过期时在虚拟窗口弹出手机登录页等用户登录 → 自动提取」。支持 Windows 虚拟桌面（start_cdp_chrome.bat）与 Linux VNC/Xvfb 服务器（start_cdp_chrome.sh）。当用户说「查拼多多物流」「拼多多取件码」「快递单号是多少」「包裹到哪了」「拼多多订单物流」「帮我看看拼多多到哪了」「登录拼多多」或需要访问 mobile.pinduoduo.com / mobile.yangkeduo.com 的订单页时使用。不适用：多多买菜（PO- 开头订单 / type=2 聚合单）的详情与提货码——H5 详情页被服务端拦截（活动太火爆），只能让用户在拼多多 App 里看。",
+      "description": "查拼多多（手机 H5：mobile.pinduoduo.com / mobile.yangkeduo.com）订单的快递单号、物流轨迹与取件码。做法是全程两步——先在虚拟桌面/真实有头 Chrome 里用手机号+短信验证码登录一次（拼多多 H5 没有扫码登录），经 CDP 导出 Cookie 存到本地，之后纯 HTTP（requests）请求服务端渲染页面并解析 window.rawData，约 1–2 秒拿完订单列表与每单物流页；取件码在物流页 rawData 的 store.cabinetData.code；报告/JSON 带物品简称 shortName（去开头营销词后取前 8 个字）。入口 scripts/pdd_check.py 一条命令完成「重导 Cookie → 体检 → 过期时在虚拟窗口弹出手机登录页等用户登录 → 自动提取」。支持 Windows 虚拟桌面（start_cdp_chrome.bat）与 Linux VNC/Xvfb 服务器（start_cdp_chrome.sh）；支持多账号：每账号独立 Chrome profile / CDP 端口 / 数据目录（pdd_check.py --account <name> 或 PDD_ACCOUNT，pdd_all.py 批量提取并汇总 all_accounts.md）。当用户说「查拼多多物流」「拼多多取件码」「快递单号是多少」「包裹到哪了」「拼多多订单物流」「帮我看看拼多多到哪了」「登录拼多多」或需要访问 mobile.pinduoduo.com / mobile.yangkeduo.com 的订单页时使用。不适用：多多买菜（PO- 开头订单 / type=2 聚合单）的详情与提货码——H5 详情页被服务端拦截（活动太火爆），只能让用户在拼多多 App 里看。",
       "entry": "skills/pdd-logistics/SKILL.md",
       "files": [
         "SKILL.md",
@@ -577,7 +577,9 @@
         "scripts/pdd_check.py",
         "scripts/pdd_fast.py",
         "scripts/start_cdp_chrome.bat",
-        "scripts/start_cdp_chrome.sh"
+        "scripts/start_cdp_chrome.sh",
+        "scripts/pdd_accounts.py",
+        "scripts/pdd_all.py"
       ]
     }
   ]

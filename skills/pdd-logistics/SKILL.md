@@ -1,11 +1,11 @@
 ---
 name: pdd-logistics
-description: 查拼多多（手机 H5：mobile.pinduoduo.com / mobile.yangkeduo.com）订单的快递单号、物流轨迹与取件码。做法是全程两步——先在虚拟桌面/真实有头 Chrome 里用手机号+短信验证码登录一次（拼多多 H5 没有扫码登录），经 CDP 导出 Cookie 存到本地，之后纯 HTTP（requests）请求服务端渲染页面并解析 window.rawData，约 1–2 秒拿完订单列表与每单物流页；取件码在物流页 rawData 的 store.cabinetData.code。入口 scripts/pdd_check.py 一条命令完成「重导 Cookie → 体检 → 过期时在虚拟窗口弹出手机登录页等用户登录 → 自动提取」。支持 Windows 虚拟桌面（start_cdp_chrome.bat）与 Linux VNC/Xvfb 服务器（start_cdp_chrome.sh）。当用户说「查拼多多物流」「拼多多取件码」「快递单号是多少」「包裹到哪了」「拼多多订单物流」「帮我看看拼多多到哪了」「登录拼多多」或需要访问 mobile.pinduoduo.com / mobile.yangkeduo.com 的订单页时使用。不适用：多多买菜（PO- 开头订单 / type=2 聚合单）的详情与提货码——H5 详情页被服务端拦截（活动太火爆），只能让用户在拼多多 App 里看。
+description: 查拼多多（手机 H5：mobile.pinduoduo.com / mobile.yangkeduo.com）订单的快递单号、物流轨迹与取件码。做法是全程两步——先在虚拟桌面/真实有头 Chrome 里用手机号+短信验证码登录一次（拼多多 H5 没有扫码登录），经 CDP 导出 Cookie 存到本地，之后纯 HTTP（requests）请求服务端渲染页面并解析 window.rawData，约 1–2 秒拿完订单列表与每单物流页；取件码在物流页 rawData 的 store.cabinetData.code。入口 scripts/pdd_check.py 一条命令完成「重导 Cookie → 体检 → 过期时在虚拟窗口弹出手机登录页等用户登录 → 自动提取」。支持 Windows 虚拟桌面（start_cdp_chrome.bat）与 Linux VNC/Xvfb 服务器（start_cdp_chrome.sh）；支持多账号（每账号独立 profile/CDP 端口/数据目录：pdd_check.py --account <name>，pdd_all.py 批量汇总）。当用户说「查拼多多物流」「拼多多取件码」「快递单号是多少」「包裹到哪了」「拼多多订单物流」「帮我看看拼多多到哪了」「登录拼多多」或需要访问 mobile.pinduoduo.com / mobile.yangkeduo.com 的订单页时使用。不适用：多多买菜（PO- 开头订单 / type=2 聚合单）的详情与提货码——H5 详情页被服务端拦截（活动太火爆），只能让用户在拼多多 App 里看。
 display_name: 拼多多订单物流与取件码
 description_zh: 虚拟桌面真实 Chrome 短信登录一次 → 导出 Cookie → 纯 HTTP 秒查订单的快递单号、物流轨迹与取件码（多多买菜除外）。
 description_en: Log in once to Pinduoduo mobile H5 in a real Chrome window, export cookies over CDP, then pull orders, tracking numbers, logistics traces and pickup codes over plain HTTP in about 2 seconds.
 metadata:
-  version: 1.1.1
+  version: 1.2.0
   tags:
     - pinduoduo
     - logistics
@@ -57,6 +57,7 @@ DISPLAY=:99 bash {baseDir}/scripts/start_cdp_chrome.sh
 - 其它系统 / 手动：`chrome --remote-debugging-port=9444 --user-data-dir=~/.pdd-logistics/profile_xdesk --no-first-run about:blank`
 - 端口被占用时（用户自己常开的 Chrome 会占 9222 等）：换 `PDD_CDP_PORT=9445` 并同步环境变量
 - 这个 Chrome 可以一直开着：登录态在 profile 里，下次查询不用再登录
+- 多账号：启动时带 `PDD_ACCOUNT=<name>`（如 `PDD_ACCOUNT=b DISPLAY=:99 bash {baseDir}/scripts/start_cdp_chrome.sh`），脚本会自动换独立 profile 与端口，详见第 4 节
 
 ## 1. 一键查询：`pdd_check.py`
 
@@ -82,6 +83,7 @@ python {baseDir}/scripts/pdd_check.py
 | `--refresh` / `--no-refresh` | 是否先强制从 Chrome 重导 Cookie（默认开） |
 | `--no-wait` | 需要重登时只提示不等待（适合非交互调用） |
 | `--wait N` | 等待登录的秒数（默认 900） |
+| `--account <name>` | 指定账号（默认 `default`；数据目录/端口自动按账号隔离，见第 4 节） |
 
 **登录过期时怎么对用户说**：登录页已经开在 Chrome 窗口里（表单已展开、地区已是 +86）。请在窗口里依次输入手机号 → 点「发送验证码」→ 填入短信验证码 → 勾选「同意 服务协议与隐私政策」→ 点红色「同意协议并登录」；若出现「安全验证」页，按提示选择自己用过的收货人姓名/收货地址并点「确认」。完成后脚本会自动继续，不需要再点别的。
 
@@ -111,12 +113,45 @@ python {baseDir}/scripts/pdd_check.py
 - 无单号的单：按 `statusPrompt` 说明（待发货 / 退款成功 / 交易已取消）
 - 多多买菜单：明确说「提货码网页读不到，需在拼多多 App 查看」，可以提醒「到自提点报手机号后四位取货」
 
-## 4. 脚本与参考
+## 4. 多账号（可选）
+
+**限制**：拼多多 H5 的登录态就是单个 `PDDAccessToken` Cookie，同一个 Chrome profile 同一时刻只能登一个号（后登的会顶掉前一个）。所以多账号 = 每账号一套独立环境：
+
+| 账号 | 数据目录 | Chrome profile | CDP 端口 |
+|---|---|---|---|
+| `default`（不设 `PDD_ACCOUNT` 时） | `~/.pdd-logistics/` | `~/.pdd-logistics/profile_xdesk` | 9444 |
+| `<name>`（如 `b`） | `~/.pdd-logistics/accounts/<name>/` | `<该目录>/profile_xdesk` | 9445 起自动分配，记在 `~/.pdd-logistics/accounts.json`（固定不变） |
+
+账号名只能用字母/数字/下划线/短横线（1–24 位）。显式设置 `PDD_DATA_DIR` / `PDD_CDP_PORT` 时仍以环境变量为准（优先级最高）。
+
+```bash
+# 1) 账号 b：拉起独立 Chrome（自动用 9445 端口 + accounts/b/profile_xdesk，窗口出现在 VNC 桌面）
+PDD_ACCOUNT=b DISPLAY=:99 bash {baseDir}/scripts/start_cdp_chrome.sh
+# 2) 账号 b 首次登录：打开登录页（表单已展开、地区 +86）并等你在窗口里完成短信登录（默认等 900s）
+python {baseDir}/scripts/pdd_check.py --account b
+# 3) 之后秒查
+python {baseDir}/scripts/pdd_check.py --account b
+# 4) 所有账号批量提取 + 合并报告（~/.pdd-logistics/all_accounts.md / .json）
+python {baseDir}/scripts/pdd_all.py
+# 只跑指定账号 / 并发
+python {baseDir}/scripts/pdd_all.py --accounts default,b
+# 查看所有账号：端口、数据目录、登录/提取状态
+python {baseDir}/scripts/pdd_accounts.py list
+```
+
+- 每个账号各自首次短信登录一次（新设备/异地同样可能触发「安全验证」），之后各自缓存 Cookie，互不影响
+- 每个在线账号是一个独立 Chrome 实例（约 200–400MB 内存）；不用的账号可精确结束：`pkill -f "accounts/<name>/profile_xdesk"`
+- `pdd_all.py` 默认**顺序**执行（一次一个账号，稳）；`--parallel` 最多 4 并发，账号多时别高频轮询，避免同一出口 IP 多号请求触发风控
+- 起 Chrome 与跑脚本必须带同一个 `PDD_ACCOUNT`（`pdd_check.py --account b` 等价于 `PDD_ACCOUNT=b python pdd_check.py`）
+
+## 5. 脚本与参考
 
 | 文件 | 说明 |
 |---|---|
-| `scripts/pdd_check.py` | 入口：重导 Cookie → 体检 → 虚拟窗口等登录 → 调提取 |
-| `scripts/pdd_fast.py` | 纯 HTTP 提取核心：orders.html + goods_express.html → rawData → md/json |
-| `scripts/start_cdp_chrome.bat` | 在虚拟桌面拉起带 CDP 9444 的有头 Chrome（Windows） |
-| `scripts/start_cdp_chrome.sh` | 在 VNC/Xvfb 桌面拉起带 CDP 9444 的有头 Chrome/Chromium（Linux，自动探测浏览器） |
-| `references/pitfalls.md` | 接口字段速查、踩坑清单（端口、UA、权限弹窗、海外地区选择、安全验证、多多买菜拦截等） |
+| `scripts/pdd_check.py` | 入口：重导 Cookie → 体检 → 虚拟窗口等登录 → 调提取（`--account <name>` 指定账号） |
+| `scripts/pdd_fast.py` | 纯 HTTP 提取核心：orders.html + goods_express.html → rawData → md/json（支持 `--account` / `PDD_ACCOUNT`） |
+| `scripts/pdd_accounts.py` | 多账号解析（纯标准库）：账号 → 数据目录/端口/注册表；`env` / `get` / `list` 子命令 |
+| `scripts/pdd_all.py` | 多账号批量提取 + 合并报告 `all_accounts.md/.json`（默认顺序，`--parallel` 并发） |
+| `scripts/start_cdp_chrome.bat` | 在虚拟桌面拉起带 CDP 的有头 Chrome（Windows，支持 `PDD_ACCOUNT`） |
+| `scripts/start_cdp_chrome.sh` | 在 VNC/Xvfb 桌面拉起带 CDP 的有头 Chrome/Chromium（Linux，自动探测浏览器，支持 `PDD_ACCOUNT`） |
+| `references/pitfalls.md` | 接口字段速查、踩坑清单（端口、UA、权限弹窗、海外地区选择、安全验证、多账号隔离、多多买菜拦截等） |

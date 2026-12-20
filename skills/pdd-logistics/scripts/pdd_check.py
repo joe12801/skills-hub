@@ -8,6 +8,7 @@ pdd_check.py —— 拼多多登录态体检 + 自动修复 + 一键提取（Coo
   python pdd_check.py --no-refresh   # 不先强制重导，直接用缓存 Cookie 体检
   python pdd_check.py --no-wait      # 需要重新登录时只提示、不等待
   python pdd_check.py --wait 900     # 等待重新登录的秒数（默认 900）
+  python pdd_check.py --account b    # 指定账号（多账号：数据目录/端口自动按账号隔离，见 pdd_accounts.py）
 
 自愈顺序：
   1) 用缓存 Cookie (<数据目录>/cookies_export.json) 纯 HTTP 请求订单页体检
@@ -15,12 +16,15 @@ pdd_check.py —— 拼多多登录态体检 + 自动修复 + 一键提取（Coo
   3) 仍无效（登录过期）-> 在 Chrome 里打开手机登录页并等用户完成短信登录，检测到新 PDDAccessToken 后重导+体检
   4) 通过 -> 调用 pdd_fast.main() 提取
 Chrome 不在时脚本不会自行在用户桌面弹窗，只给出提示（先启动 start_cdp_chrome.bat）。
-数据目录：环境变量 PDD_DATA_DIR，默认 ~/.pdd-logistics
+数据目录：环境变量 PDD_DATA_DIR，默认 ~/.pdd-logistics；多账号用 --account / PDD_ACCOUNT
 """
-import argparse, asyncio, json, sys, time
+import argparse, asyncio, json, os, sys, time
 from pathlib import Path
 import requests
 
+import pdd_accounts
+
+pdd_accounts.prescan_argv()   # 先认领 --account，再 import pdd_fast（它 import 时按账号算数据目录/端口）
 import pdd_fast
 
 OUT = pdd_fast.OUT
@@ -245,9 +249,12 @@ def main():
     ap.add_argument("--no-refresh", dest="refresh", action="store_false", help="不先重导，直接用缓存 Cookie")
     ap.add_argument("--no-wait", action="store_true", help="需要重登时不等待")
     ap.add_argument("--wait", type=int, default=WAIT_DEFAULT, help="重登等待秒数（默认 900）")
+    ap.add_argument("--account", default=pdd_fast.ACCOUNT,
+                    help="账号名（默认 default；多账号见 pdd_accounts.py，批量见 pdd_all.py）")
     args = ap.parse_args()
 
     t0 = time.time()
+    log(f"账号：{pdd_fast.ACCOUNT} | 数据目录：{pdd_fast.OUT} | CDP：{pdd_fast.CDP_URL}")
 
     # --- 步骤 1：缓存 Cookie 体检 ---
     cookies = json.loads(pdd_fast.COOKIE_FILE.read_text(encoding="utf-8")) if pdd_fast.COOKIE_FILE.exists() else []
@@ -269,7 +276,9 @@ def main():
             log(f"    复检：{'PASS' if ok else 'FAIL'} | {detail} | {ms:.0f}ms")
         else:
             log(f"[2] Chrome 未运行（CDP {CDP_URL} 连不上）")
-            log("    -> 先拉起带调试端口的 Chrome（见 scripts/start_cdp_chrome.bat），再重试本脚本")
+            log("    -> 先拉起带调试端口的 Chrome（见 scripts/start_cdp_chrome.bat / .sh），再重试本脚本")
+            if pdd_fast.ACCOUNT != "default":
+                log(f"       当前账号 {pdd_fast.ACCOUNT}：启动 Chrome 时同样要带 PDD_ACCOUNT={pdd_fast.ACCOUNT}")
 
         # --- 步骤 3：仍失败且 Chrome 在 -> 打开登录页等用户登录 ---
         if not ok and cdp_alive() and not args.no_wait:
