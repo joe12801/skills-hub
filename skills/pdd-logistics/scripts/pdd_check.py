@@ -30,6 +30,7 @@ DIAG.mkdir(parents=True, exist_ok=True)
 CDP_URL = pdd_fast.CDP_URL
 ORDERS_URL = "https://mobile.yangkeduo.com/orders.html"
 PERSONAL_URL = "https://mobile.yangkeduo.com/personal.html"
+LOGIN_URL = "https://mobile.yangkeduo.com/login.html"
 UA = pdd_fast.UA
 WAIT_DEFAULT = 900
 
@@ -102,10 +103,89 @@ async def _emulate(page):
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": MOBILE_JS})
 
 
+async def _deny_local_network(b):
+    """预先拒绝 local-network-access 权限，尽量不让 Chrome 的本地网络权限弹窗挡住页面。
+    全新 profile 首次仍可能弹出原生弹窗（点一次「屏蔽/Block」即可，之后记住）。"""
+    try:
+        bs = await b.new_browser_cdp_session()
+        await bs.send("Browser.setPermission", {
+            "permission": {"name": "local-network-access"},
+            "setting": "denied",
+            "origin": "https://mobile.yangkeduo.com",
+        })
+    except Exception as e:
+        log("setPermission(local-network-access) 跳过:", str(e)[:80])
+
+
+async def _form_visible(page):
+    try:
+        box = await page.locator(".phone-bind-ui").bounding_box(timeout=1500)
+        # 未展开时表单在视口下方（y≈896/视口高 896），展开后 y≈0；阈值取 300 才靠谱
+        return bool(box and box["height"] > 50 and -10 <= box["y"] < 300)
+    except Exception:
+        return False
+
+
+async def _prepare_login(page):
+    """把登录页准备到「可直接填手机号」的状态：
+    1) 真实鼠标点击「手机登录」展开 .phone-bind-ui（JS el.click() 不生效）
+    2) 海外 IP 默认地区不是中国大陆（如 +81 日本）时，点国家 → 选「中国大陆」(+86)
+    """
+    await page.wait_for_timeout(800)
+    if not await _form_visible(page):
+        try:
+            await page.locator("text=手机登录").first.click(timeout=6000)
+        except Exception as e:
+            log("点「手机登录」告警:", str(e)[:80])
+            try:
+                await page.evaluate("() => { const el=document.querySelector('.phone-login'); if(el) el.click(); }")
+            except Exception:
+                pass
+        await page.wait_for_timeout(900)
+
+    # 国家/地区：中国大陆 +86
+    try:
+        code = await page.evaluate("() => { const i=document.querySelector('.internation-code-input'); return i ? i.value : ''; }")
+        if code and code != "86":
+            log(f"登录页默认地区为 +{code}（海外 IP），切换为中国大陆 +86…")
+            await page.locator(".country-name").first.click(timeout=5000)
+            await page.wait_for_timeout(1500)
+            item = page.locator("div.item", has_text="中国大陆").first
+            await item.scroll_into_view_if_needed()
+            await item.click(timeout=6000)
+            await page.wait_for_timeout(1500)
+            if "login" not in page.url:
+                try:
+                    await page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=30000)
+                    await page.wait_for_timeout(2500)
+                except Exception:
+                    pass
+            if not await _form_visible(page):
+                try:
+                    await page.locator("text=手机登录").first.click(timeout=5000)
+                except Exception:
+                    pass
+                await page.wait_for_timeout(800)
+            code2 = await page.evaluate("() => { const i=document.querySelector('.internation-code-input'); return i ? i.value : ''; }")
+            log(f"地区切换结果：+{code2 or '?'}")
+    except Exception as e:
+        log("切换中国大陆告警（可在窗口里手动选）:", str(e)[:80])
+
+    # 聚焦手机号输入框
+    try:
+        await page.locator("#phone-number").click(timeout=3000)
+    except Exception:
+        try:
+            await page.evaluate("() => { const i=document.querySelector('#phone-number, input[placeholder*=\"手机\"]'); if(i) i.focus(); }")
+        except Exception:
+            pass
+
+
 async def _relogin_async(old_token, wait_sec):
     from playwright.async_api import async_playwright
     async with async_playwright() as p:
         b = await p.chromium.connect_over_cdp(CDP_URL)
+        await _deny_local_network(b)
         ctx = b.contexts[0]
         page = None
         for pg in ctx.pages:
@@ -127,19 +207,18 @@ async def _relogin_async(old_token, wait_sec):
         if tok and tok != old_token:
             return True
 
-        # 展开「手机登录」表单
+        # 展开「手机登录」表单 + 切中国大陆 +86 + 聚焦手机号
         try:
-            await page.evaluate("() => { const el=document.querySelector('.phone-login'); if(el) el.click(); }")
-            await page.wait_for_timeout(1200)
-            await page.evaluate("() => { const i=document.querySelector('input[placeholder*=\"手机\"]'); if(i) i.focus(); }")
+            await _prepare_login(page)
         except Exception as e:
-            log("展开登录表单失败(可能页面结构变化):", str(e)[:100])
+            log("准备登录表单告警:", str(e)[:100])
         try:
             await page.screenshot(path=str(DIAG / "check_login_ready.png"))
         except Exception:
             pass
 
-        log("WAITING LOGIN >>> 请在 Chrome 窗口完成：勾选协议 → 输入手机号 → 发送验证码 → 填验证码 → 登录")
+        log("WAITING LOGIN >>> 请在 Chrome 窗口完成：输入手机号 → 发送验证码 → 填验证码 → 勾选同意 → 点「同意协议并登录」")
+        log("  （若提交后出现「安全验证」：选择用过的收货人姓名/收货地址并确认，属正常风控，脚本会继续等）")
         log(f"（最多等 {wait_sec} 秒；完成后脚本会自动继续）")
         t0 = time.time()
         while time.time() - t0 < wait_sec:
