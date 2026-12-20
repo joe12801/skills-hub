@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **44** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **45** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -116,6 +116,12 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | [`github-opensource-launch`](skills/github-opensource-launch) | 把一个正在本机运行、含真实配置的项目整理成可公开托管的 GitHub 仓库：敏感信息扫描与脱敏、加固 .gitignore（cookie 备份、日志、缓存、真实运维脚本）、补 LICENSE/NOTICE/CI/badge、创建公开仓库并用带外认证头推送（token 不落盘）、验证线上内容与 CI。 |
 | [`web-api-error-contract`](skills/web-api-error-contract) | 修「前端只报网络错误 / Unexpected token ... is not valid JSON」这类前后端错误契约不一致的问题，并统一 API 错误格式。 |
 | [`sspanel-purchase`](skills/sspanel-purchase) | 在 SSPanel-UIM 机场/游戏加速器面板上完成登录、查余额、充值下单（微信/支付宝扫码出二维码）、等待到账、扣余额购买套餐的完整流程。 |
+
+### 电商与物流
+
+| 技能 | 说明 |
+|---|---|
+| [`pdd-logistics`](skills/pdd-logistics) | 拼多多手机 H5 订单物流与取件码：在虚拟桌面/真实有头 Chrome 里用手机号+短信验证码登录一次（H5 无扫码登录）→ CDP 导出 Cookie（`PDDAccessToken`）→ 纯 HTTP 请求服务端渲染的 `orders.html` 与 `goods_express.html` 并解析 `window.rawData`，**1.7 秒**拿完订单列表、快递公司、单号、轨迹与取件码（`store.cabinetData.code`，`traces[].pc` 同值）。`pdd_check.py` 一条命令完成重导 Cookie → 体检 → 过期时在窗口弹出手机登录页等用户登录 → 提取（默认 `--refresh --wait 900`）。含实测坑：H5 无扫码入口、bash 起有头 Chrome 1 秒退出、命令行 `--user-agent` 含空格被拆成多个网址、9222 被用户 Chrome 占用、`local-network-access` 权限弹窗挡表单、`Storage.getCookies` 只在 browser 级 CDP 会话可用、多多买菜（`PO-` 单）详情被服务端拦（活动太火爆，纯 HTTP 同样拿不到，提货码只能 App 看）。 |
 
 ### 账号注册
 
