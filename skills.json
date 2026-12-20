@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 43,
+  "count": 44,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -550,6 +550,20 @@
         "scripts/quark_direct.py",
         "scripts/seedhub_cookie.py",
         "scripts/seedhub_links.py"
+      ]
+    },
+    {
+      "name": "xunlei-pan-share",
+      "path": "skills/xunlei-pan-share",
+      "description": "给片名（或分享链接），找迅雷网盘资源 → 匿名校验内容 → 无头扫码登录迅雷云盘（二维码截图发用户扫，不弹桌面窗口）→ 纯 HTTP 转存到 /YYYY/MM/DD → 生成永久分享（expiration_days=-1）→ 匿名回验。找链用 curl_cffi 纯 HTTP 直取 SeedHub 的真实 panLink（scripts/seedhub_links.py --platform xunlei）；校验用 scripts/xunlei_direct.py（匿名自签 captcha）；转存/改名/分享用 scripts/xunlei_api.py（refresh_token 自动续期，access_token 12 小时）；登录态失效时 scripts/xunlei_login.py 无头扫码（自动切二维码视图、过期自动点刷新）。当用户说\"找XX的迅雷网盘链接\"\"迅雷云盘资源\"\"迅雷转存\"\"迅雷分享链接\"\"seedhub 迅雷\"时使用。触发词：迅雷网盘、迅雷云盘、迅雷链接、pan.xunlei.com、迅雷提取码、迅雷转存、迅雷分享。",
+      "entry": "skills/xunlei-pan-share/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "scripts/seedhub_cookie.py",
+        "scripts/seedhub_links.py",
+        "scripts/xunlei_api.py",
+        "scripts/xunlei_direct.py",
+        "scripts/xunlei_login.py"
       ]
     }
   ]

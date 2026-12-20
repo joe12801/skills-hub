@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **43** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **44** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -60,6 +60,7 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | [`seedhub-quark`](skills/seedhub-quark) | 给片名或分享链接，搜出网盘资源 → 验证内容 → 挑一条小体积 1080p → 返回一条能直接粘进 nPlayer / VLC 的 https 播放地址。**双通道**：夸克全程免登录给 HLS `.m3u8` 转码流（约 3h）；百度复用本机 `bdpan` CLI 登录态给**原画** dlink（约 8h）。两条都不转存。含两家的实测边界：夸克 `video_preview` 可播而 `file/download` 全 401；百度 dlink 必须追加 `&access_token=` 否则 403 `31045`，加完才 `302→CDN→206 video/mp4`。 |
 | [`baidu-pan-share`](skills/baidu-pan-share) | 给片名，用 `curl_cffi` 纯 HTTP（Chrome TLS 指纹 + 浏览器请求头）直取 SeedHub 搜索页 → 影片页 → `/link_start` 返回的真实 `panLink`（几秒出结果，不开浏览器、不需要 Cookie），经百度网盘连接器校验内容 → 转存 `/YYYY/MM/DD` → 生成永久分享（`period:0` + 4 位密码）并回验；被 403 时 `--browser` 或 `seedhub_cookie.py` 有头 Chromium 过 Cloudflare 拿 `cf_clearance` 兜底（机房 IP 适用），`--check` 一条命令自检换机可行性。含 `make_dir` 必须显式 `rtype:0`、转存异步轮询、`errno` 对照、`cf_clearance` 绑定出口 IP+UA 等实测坑。 |
 | [`quark-pan-share`](skills/quark-pan-share) | 给片名，lovebits 聚合接口 + SeedHub 纯 HTTP 双通道取夸克候选 → `quark_direct.py ls` 匿名验链 → quarkclouddrive CLI 转存 → 生成公开永久分享（`url-type 1` + `expired-type 1`，无提取码）→ 匿名回验。含 `share` 必须传 `browse` 返回的长格式 FID（`~1...|...`）、SeedHub 429 限流退避、`cf_clearance` 同机生成、换服务器部署边界等实测坑。 |
+| [`xunlei-pan-share`](skills/xunlei-pan-share) | 给片名，SeedHub 纯 HTTP 取迅雷盘候选（`--platform xunlei`，失效比例高，`--limit 30` 起步）→ `xunlei_direct.py` 匿名自签 captcha 校验（`SENSITIVE_RESOURCE`/`EXPIRED` 等状态一目了然）→ `xunlei_login.py` 无头 Playwright 扫码登录（二维码截图发用户、自动切扫码视图、过期自动点刷新）→ `xunlei_api.py` 纯 HTTP 转存 `/YYYY/MM/DD` → `rename` → 永久分享（`expiration_days: -1` + 4 位提取码）→ 匿名回验。`access_token` 12 小时、`refresh_token` 长期自动续期不用重扫。含 captcha action 必须匹配 `<method>:<path>`、登录态 `meta.user_id` 必须填真实 uid、转存轮询 `trace_file_ids` 等实测坑。 |
 
 | [`sanyue-imghub-upload`](skills/sanyue-imghub-upload) | 把文件传到自建 Sanyue ImgHub（CloudFlare-ImgBed）图床：≤20MB 走单请求，更大自动按 16MB 分块上传并合并；支持指定目录、命名策略、渠道名，传完用 SHA256 回验，附后台容量/目录/删除。含两个实测坑：鉴权只认 `authCode` 请求头（带 `Authorization` 必 401）；分块 `uploadChannel` 写 `default` 会让合并阶段 500。 |
 
