@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 46,
+  "count": 47,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -599,6 +599,20 @@
         "scripts/remote/launch_chrome.sh",
         "scripts/remote/refresh_cookies.sh",
         "scripts/remote/setup_remote.sh"
+      ]
+    },
+    {
+      "name": "xiaozhi-wifi-provision",
+      "path": "skills/xiaozhi-wifi-provision",
+      "description": "把一台运行 Linux（Debian + NetworkManager，wlan0 为 wcn36xx 等无线网卡）的随身 WiFi / 小智 AI 盒子改造成「小智 AI 风格 WiFi 配网」设备：没网时自动发出开放热点 Xiaozhi-<MAC后4位>，手机或电脑连上后经 192.168.4.1 门户选 WiFi 输密码，设备立即切回 STA 联网并关闭热点；联网后掉线超过 30 秒自动重回配网，装好 systemd 守护与开机自愈。包含离线给无 python3 的镜像装 python3、清理原厂残留热点（hostapd / dnsmasq-hotspot / hotspot / 10-wlan0.network / 4G-WIFI-green 回退脚本）、经 HTTP 门户提交 /state /scan /connect 远程配网、以及配网后重启验收。当用户说「把这台随身 WiFi 搞成小智配网」「配网热点」「Xiaozhi-XXXX 热点」「192.168.4.1 配网」「折腾随身 WiFi 联网」「小智配网」时使用；也用于排查配网热点被原厂热点抢占、门户打不开、退出 AP 后连不上 WiFi 等问题。不适用：设备 WiFi 硬件发射故障（认证帧无 ACK、TX timeout，需换机）、Android 手机热点、以及小智语音助手本身的音频/唤醒词部署（用 xiaozhi-linux-ops）。",
+      "entry": "skills/xiaozhi-wifi-provision/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "references/pitfalls.md",
+        "scripts/install.sh",
+        "scripts/xiaozhi-setup-ap.nmconnection",
+        "scripts/xiaozhi-wifi-provision.py",
+        "scripts/xiaozhi-wifi-provision.service"
       ]
     }
   ]

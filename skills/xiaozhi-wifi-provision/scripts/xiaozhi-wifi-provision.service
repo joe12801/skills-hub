@@ -1,0 +1,16 @@
+[Unit]
+Description=Xiaozhi WiFi provisioning (Xiaozhi-XXXX AP + 192.168.4.1 portal when not connected)
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/xiaozhi-wifi-provision daemon
+Restart=always
+RestartSec=3
+
+StandardOutput=append:/var/log/xiaozhi-wifi-provision.log
+StandardError=append:/var/log/xiaozhi-wifi-provision.log
+
+[Install]
+WantedBy=multi-user.target
