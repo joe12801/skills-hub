@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 47,
+  "count": 48,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -613,6 +613,26 @@
         "scripts/xiaozhi-setup-ap.nmconnection",
         "scripts/xiaozhi-wifi-provision.py",
         "scripts/xiaozhi-wifi-provision.service"
+      ]
+    },
+    {
+      "name": "apple-id-account",
+      "path": "skills/apple-id-account",
+      "description": "Apple ID 账户管理：修改邮箱、手机号、密码、密保问题，开启双重认证，查看账户安全设置。适用于管理美国区或其他地区 Apple ID 的 account.apple.com 账户设置操作。当用户要求修改 Apple ID 邮箱/手机号/密码/密保、更换 Apple ID 登录邮箱、添加或删除绑定手机号、更改安全问题、开启双重认证时使用本技能。",
+      "entry": "skills/apple-id-account/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "scripts/add_phone.py",
+        "scripts/apple_drv.py",
+        "scripts/change_email.py",
+        "scripts/change_password.py",
+        "scripts/change_secq.py",
+        "scripts/confirm_pw.py",
+        "scripts/fast_query.py",
+        "scripts/fill_code.py",
+        "scripts/fill_secq.py",
+        "scripts/login.py",
+        "scripts/setup_2fa.py"
       ]
     }
   ]
