@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 48,
+  "count": 49,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -633,6 +633,23 @@
         "scripts/fill_secq.py",
         "scripts/login.py",
         "scripts/setup_2fa.py"
+      ]
+    },
+    {
+      "name": "android-xiaozhi-usb-bt-audio",
+      "path": "skills/android-xiaozhi-usb-bt-audio",
+      "description": "修复并部署 Android 4.4 随身WiFi 上小智应用（com.cc10.xiaozhi）的 USB 声卡与蓝牙音频链路——USB 放音/麦克风识别、重启后麦克风增益归零、板载 WCNSS 蓝牙驱动 hci_smd 的 0x041c tx timeout / ACL 秒断、A2DP 推流到天猫精灵蓝牙音箱（bt_a2dp serve 常驻守护与开机自启）、小智 TTS/音乐优先走蓝牙否则回退 USB Speaker。当用户提到安卓小智、随身WiFi 小智、USB 声卡无声/不识别、换了麦克风不唤醒、mic 增益被重置、蓝牙连不上/连上没声音、hci_smd、0x041c timeout、天猫精灵蓝牙音箱、bt_a2dp、小智声音还在原 speaker 等场景时使用。",
+      "entry": "skills/android-xiaozhi-usb-bt-audio/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "references/architecture.md",
+        "references/troubleshooting.md",
+        "scripts/99c-bt-a2dp.sh",
+        "scripts/99d-usbmic-gain.sh",
+        "scripts/bt-a2dp-boot.sh",
+        "scripts/bt-a2dp-guard.sh",
+        "scripts/diag-xiaozhi-audio.sh",
+        "scripts/usbmic-gain.sh"
       ]
     }
   ]
