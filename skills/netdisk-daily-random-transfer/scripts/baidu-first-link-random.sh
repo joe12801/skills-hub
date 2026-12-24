@@ -45,7 +45,7 @@ if today < start_date:
 
 if state.get("date") != today:
     # New day: pick today's random target minute in [08:00, 22:00).
-    state = {"date": today, "target_minute": random.randint(480, 1319), "fired_date": None}
+    state = {**state, "date": today, "target_minute": random.randint(480, 1319), "fired_date": None}
     save(state)
 
 target = int(state.get("target_minute", 480))
