@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 50,
+  "count": 51,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -661,6 +661,19 @@
         "SKILL.md",
         "references/protocol.md",
         "scripts/bd_login_client.py"
+      ]
+    },
+    {
+      "name": "netease-mail-master-wzp",
+      "path": "skills/netease-mail-master-wzp",
+      "description": "纯 Python 复刻网易邮箱大师 App（com.netease.mobimail 7.19.1）的 WZP 协议客户端：账号密码登录拿 sid/cookie/host（wzpa:loginone），再走 serviceId=128 的邮件 RPC 收信——列文件夹、列邮件、取摘要、读 text/html 正文，以及 mbox:compose 两步发信、存草稿、定时发送、删除、移动邮件；另带多账号批量登录脚本（限速、错误分类、遇风控停止）。含 WZP 帧格式、key 201 握手与 RSA_PUBKEY_MD5、AES-128-CBC 固定 IV、流式 getMessageData 分块等协议细节。当用户要求「登录网易邮箱/126/163 看邮件」「不用 IMAP/SMTP 读网易邮件」「纯 Python 给网易邮箱发信」「批量登录多个网易邮箱账号」「抓不到包/不想开 App 读邮箱」「网易邮箱大师协议」时使用。",
+      "entry": "skills/netease-mail-master-wzp/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "references/protocol.md",
+        "scripts/ne_batch_login.py",
+        "scripts/ne_wzp_client.py",
+        "scripts/wzp.res"
       ]
     }
   ]

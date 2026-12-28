@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **50** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **51** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -131,6 +131,12 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | 技能 | 说明 |
 |---|---|
 | [`pdd-logistics`](skills/pdd-logistics) | 拼多多手机 H5 订单物流与取件码：在虚拟桌面/真实有头 Chrome 里用手机号+短信验证码登录一次（H5 无扫码登录）→ CDP 导出 Cookie（`PDDAccessToken`）→ 纯 HTTP 请求服务端渲染的 `orders.html` 与 `goods_express.html` 并解析 `window.rawData`，**1.7 秒**拿完订单列表、快递公司、单号、轨迹与取件码（`store.cabinetData.code`，`traces[].pc` 同值）；物品名自动取简称 `shortName`（去掉开头营销词后取前 8 个字，含英文按整词，如「谷歌 Chromecast」「OPPO VOOC闪充充电器」）。`pdd_check.py` 一条命令完成重导 Cookie → 体检 → 过期时在窗口弹出手机登录页等用户登录 → 提取（默认 `--refresh --wait 900`）；支持 Windows 虚拟桌面（`start_cdp_chrome.bat`）与 Linux VNC/Xvfb 服务器（`start_cdp_chrome.sh`，已在 ARM Debian 12 + Xvfb 实测通过：全新 profile 自动切中国大陆 +86、真实点击展开表单，经「安全验证选收货人/地址」登录成功后提取 1.86s）。**多账号**：登录态是单个 `PDDAccessToken`，同 profile 只能登一个号，所以每账号独立环境——`PDD_ACCOUNT=<name>`（或 `--account <name>`）自动派生数据目录 `~/.pdd-logistics/accounts/<name>/`、独立 profile 与 CDP 端口（default 9444，新号 9445 起写入 `accounts.json` 固定，Linux 窗口横向并排）；`pdd_accounts.py list` 看账号状态，`pdd_all.py` 顺序批量提取并汇总 `~/.pdd-logistics/all_accounts.md`（实测两账号 default+b 共 6.7s，其中 b 账号 10 单 9 个取件码）。含实测坑：H5 无扫码入口、bash 起有头 Chrome 1 秒退出、命令行 `--user-agent` 含空格被拆成多个网址、9222 被用户 Chrome 占用、`local-network-access` 权限弹窗挡表单（原生 UI 需点一次 Block）、海外 IP 默认地区为当地需切中国大陆 +86、`el.click()` 点「手机登录」不生效需真实鼠标点击、协议要勾 `i.agreement-icon`、新设备会进 `psnl_verification.html` 安全验证、`Storage.getCookies` 只在 browser 级 CDP 会话可用、多多买菜（`PO-` 单）详情被服务端拦（活动太火爆，纯 HTTP 同样拿不到，提货码只能 App 看）。 |
+
+### 邮箱
+
+| 技能 | 说明 |
+|---|---|
+| [`netease-mail-master-wzp`](skills/netease-mail-master-wzp) | 纯 Python 复刻网易邮箱大师（`com.netease.mobimail` 7.19.1）的 WZP 二进制协议，不依赖 IMAP/SMTP 收发 126/163 邮箱：`wzpa:loginone` 账号密码登录拿 `sid/cookie/host`，走 `serviceId=128` 的邮件 RPC 列文件夹/列邮件/取摘要/读 `text`+`html` 正文，`mbox:compose` 两步发信（deliver/save 草稿/schedule 定时）、删除、移动；新设备自动 `wzpmmc:appinit`（svc=152）登记 `masterfp/sdid` 避开 `OM_RETURN_RISK` 风控。含 key 201 握手 + `RSA_PUBKEY_MD5`、AES-128-CBC 固定 IV、`getMessageData` 流式分块等协议细节，以及带限速/错误分类/遇风控停止的多账号批量登录脚本。 |
 
 ### 账号注册
 
