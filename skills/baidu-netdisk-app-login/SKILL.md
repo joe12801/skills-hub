@@ -1,12 +1,12 @@
 ---
-name: baidu-netdisk-login
+name: baidu-netdisk-app-login
 description: "纯 Python 模拟百度网盘 App（netdisk 13.40.4 / sapi 9.16.1.9）登录：短信验证码或账号密码走完 antireplaytoken → cap/init → 登录接口，拿到 BDUSS / STOKEN / bdstoken 并落盘成会话文件，之后直接调网盘接口（loginStatus、列目录）不用再登录。含签名 sig 算法、510 字节分块 RSA、按账号隔离的设备指纹（cuid/zid）、发码冷却限速、滑块检测与账号受限识别。当用户要求「模拟登录百度网盘」「用手机号+验证码登录网盘」「拿到 BDUSS/STOKEN」「网盘 Cookie 失效重新登录」「多账号各自一套设备指纹」「不抓包登录百度网盘」时使用。"
 license: MIT
 description_zh: "百度网盘 App 协议登录（纯 Python）：短信或密码登录，产出 BDUSS/STOKEN 会话并校验；按账号隔离 cuid/zid 设备指纹，发码限速，滑块/账号受限可识别。"
 description_en: "Pure-Python Baidu Netdisk app login: SMS-code or password sign-in over the wappass chain, producing a BDUSS/STOKEN session, with per-account device fingerprints, SMS pacing, and captcha/restricted-account detection."
 metadata:
   version: 1.0.0
-  display_name: 百度网盘 App 模拟登录（BDUSS/STOKEN）
+  display_name: 百度网盘 App 协议登录（BDUSS/STOKEN）
   display_name_en: Baidu Netdisk App Login
   author: joe12801
   tags:
