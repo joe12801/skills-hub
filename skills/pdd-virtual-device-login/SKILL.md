@@ -5,7 +5,7 @@ display_name: 拼多多自造设备指纹模拟登录与果园任务
 description_zh: 纯 Python 自造完整设备包 + Unicorn 离线算 anti-token，短信登录拼多多后直接跑订单、物流、多多果园领水滴与浇水，并提供新号 App 激活树苗 SOP。
 description_en: Mint a full virtual Pinduoduo Android device fingerprint in pure Python, generate anti-token offline with Unicorn over libpdd_secure.so, log in via SMS, then run orders, logistics and Duoduo Orchard tasks; includes a one-time App tree-activation SOP.
 metadata:
-  version: 1.2.0
+  version: 1.2.1
   tags:
     - pinduoduo
     - device-fingerprint
@@ -157,7 +157,7 @@ python "$S" status
 ```
 且**不要带 `cost_water_from`**。实测同一账号（uid `5943053116516`）改用这套参数后：`incrProgress='0.8'`、`level_own_amount` 151→159→167→183→199，纯 Python 浇水真实涨进度，cron 每 2 小时升级生效。
 
-判据以 `merge_cost_water_result_vo.incrProgress` 和 `product.level_own_amount` / `nutrient` / `saved_water` 为准；不同账号果园模板 `product.type` 不同（如 `type=1` 的账号 `level_own_amount` 固定 1900/2000、`incrProgress=0`，`type=7` 可正常增长），遇 `incrProgress=0` 先换账号或核对前端弹窗状态，不要盲目加频。
+判据以 `merge_cost_water_result_vo.incrProgress` 和 `product.level_own_amount` / `nutrient` / `saved_water` 为准；不同账号果园模板 `product.type` 不同。实测 **收获期模板 `type=1`**（如 uid `3946294907`）的 `product.level_own_amount` 固定 1900/2000、`incrProgress=0`，但收获斤数写在 `product.limited_time_harvesting_period_vo.current_weight`（App 点水壶 50g 水：`0.52→0.55→0.58` 斤，每次 +0.03 斤，`target_weight=3.0`）；`pdd_client.py` 的 `water`/`tree-check`/`app-water` 已同时打印「已收获 x/3斤」。生长期模板 `type=7`（如 uid `5943053116516`）才看 `level_own_amount` 增长。遇到 `incrProgress=0` 先看 `current_weight` 是否变化，再决定是否换号，不要盲目加频。
 
 App 点水壶完整链（见 `app-water`）：前置 `common/apply/activity(201632)` → `manor/water/cost` → 后置 `apply/activity(201811/201082)` → `manor/report`（`scene=26 actionName=watering_success` 等）。
 

@@ -421,6 +421,24 @@ def cmd_water_gain(args):
         print(raw)
 
 
+def fmt_progress(j):
+    """同时兼容生长期(level_own_amount)与收获期(current_weight)两种进度口径。"""
+    prod = j.get("product") or {}
+    mc = j.get("merge_cost_water_result_vo") or {}
+    parts = [
+        "余额 %sg" % j.get("now_water_amount"),
+        "Lv%s" % prod.get("level"),
+        "本级进度 %s/%s" % (prod.get("level_own_amount", prod.get("nutrient")),
+                       prod.get("level_amount")),
+    ]
+    lth = prod.get("limited_time_harvesting_period_vo") or {}
+    if lth.get("current_weight") is not None:
+        parts.append("已收获 %s/%s斤" % (lth.get("current_weight"), lth.get("target_weight")))
+    parts.append("累计 %sg" % prod.get("saved_water"))
+    parts.append("incrProgress=%s" % mc.get("incrProgress"))
+    return " | ".join(parts)
+
+
 def cmd_water(args):
     sess = load_session(args.uid)
     url = "%s/api/manor/water/cost?pdduid=%s" % (API, sess["uid"])
@@ -443,13 +461,7 @@ def cmd_water(args):
             if j.get("error_code") or j.get("result") is False:
                 print("  业务失败: %s %s" % (j.get("error_code"), j.get("error_msg")))
                 break
-            prod = j.get("product") or {}
-            mc = j.get("merge_cost_water_result_vo") or {}
-            print("  余额 %sg | 果树 Lv%s | 本级进度 %s/%s | 累计 %sg | incrProgress=%s" % (
-                j.get("now_water_amount"), prod.get("level"),
-                prod.get("level_own_amount", prod.get("nutrient")),
-                prod.get("level_amount"), prod.get("saved_water"),
-                mc.get("incrProgress")))
+            print("  " + fmt_progress(j))
             if args.raw:
                 print(raw)
             ok += 1
@@ -583,11 +595,7 @@ def cmd_app_water(args):
             print("  RAW:", raw2[:1200])
         prod = cj.get("product") or {}
         own = prod.get("level_own_amount", prod.get("nutrient"))
-        mc = cj.get("merge_cost_water_result_vo") or {}
-        print("  余额 %sg | 果树 Lv%s | 本级进度 %s/%s | 累计 %sg/%sg | incrProgress=%s"
-              % (cj.get("now_water_amount"), prod.get("level"), own,
-                 prod.get("level_amount"), prod.get("saved_water"),
-                 prod.get("nutrient"), mc.get("incrProgress")))
+        print("  " + fmt_progress(cj))
         if args.raw:
             print(raw2)
     else:
