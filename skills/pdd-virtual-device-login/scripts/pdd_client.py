@@ -21,6 +21,7 @@
     python pdd_client.py claim
     python pdd_client.py browse
     python pdd_client.py water 50 --times 3
+    python pdd_client.py harvest
     python pdd_client.py run 50
     python pdd_client.py tree-check 10
     python pdd_client.py orders
@@ -540,26 +541,128 @@ def cmd_water_gain(args):
         print(raw)
 
 
+def tree_overview(sess, proxy=None):
+    """只读拉取果树主页完整信息（含 product / lth 限时收获进度 / status）。"""
+    st, raw, _ = post("/api/manor/tree/get?pdduid={uid}",
+                      {"fun_id": "app_home", "hidden_wiget_home_popup": True},
+                      sess=sess, proxy=proxy)
+    if st == 200:
+        try:
+            return json.loads(raw) or {}
+        except Exception:
+            pass
+    return {}
+
+
 def fmt_progress(j):
-    """同时兼容生长期(level_own_amount)与收获期(current_weight)两种进度口径。"""
+    """同时兼容生长期(level_own_amount)、限时收获计次(lth)与成熟状态(status)。"""
     prod = j.get("product") or {}
     mc = j.get("merge_cost_water_result_vo") or {}
+    st_map = {1: "生长中", 2: "已成熟待摘", 3: "已摘取待下单"}
     parts = [
         "余额 %sg" % j.get("now_water_amount"),
         "Lv%s" % prod.get("level"),
-        "本级进度 %s/%s" % (prod.get("level_own_amount", prod.get("nutrient")),
-                       prod.get("level_amount")),
+        "status=%s(%s)" % (prod.get("status"), st_map.get(prod.get("status"), "?")),
     ]
     lth = prod.get("limited_time_harvesting_period_vo") or {}
-    if lth.get("current_weight") is not None:
-        parts.append("已收获 %s/%s斤" % (lth.get("current_weight"), lth.get("target_weight")))
-    parts.append("累计 %sg" % prod.get("saved_water"))
-    parts.append("incrProgress=%s" % mc.get("incrProgress"))
+    if lth.get("target_cost_water_count"):
+        parts.append("有效浇水次数 %s/%s" % (
+            lth.get("current_cost_water_count"), lth.get("target_cost_water_count")))
+        parts.append("段数 %s" % lth.get("finish_progress_bar_count"))
+    else:
+        parts.append("本级进度 %s/%s" % (
+            prod.get("level_own_amount", prod.get("nutrient")), prod.get("level_amount")))
+        parts.append("incrProgress=%s" % mc.get("incrProgress"))
+    if lth.get("current_weight") is not None and lth.get("target_weight"):
+        parts.append("挂果 %s/%s斤" % (lth.get("current_weight"), lth.get("target_weight")))
     return " | ".join(parts)
+
+
+def harvest_product(sess, proxy=None):
+    """摘取已成熟果子（前端 clickGainFruit -> api/manor/product/gain）。"""
+    st, raw, _ = post("/api/manor/product/gain?pdduid={uid}", {}, sess=sess, proxy=proxy)
+    try:
+        j = json.loads(raw)
+    except Exception:
+        j = {}
+    if st == 200 and j.get("error_code") in (None, 0):
+        time.sleep(0.6)
+        tj = tree_overview(sess, proxy=proxy)
+        st_now = (tj.get("product") or {}).get("status")
+        if st_now == 3:
+            return True, tj
+    return False, j
+
+
+def check_order_preview(sess, proxy=None):
+    """只读预检下单页（api/manor-query/order/page/new），绝不创建订单。"""
+    st, raw, _ = post("/api/manor-query/order/page/new?pdduid={uid}",
+                      {"show_virtual": True}, sess=sess, proxy=proxy)
+    try:
+        j = json.loads(raw)
+    except Exception:
+        j = {"raw": raw[:300]}
+    if st != 200 or j.get("error_code") not in (None, 0, "0"):
+        print("  下单页预检（只读）：HTTP %s error_code=%s msg=%s" % (
+            st, j.get("error_code"), j.get("error_msg")))
+        return j
+    print("  下单页预检（只读）返回可用：")
+    for k, v in j.items():
+        if v is not None and k != "tubetoken":
+            s = json.dumps(v, ensure_ascii=False)
+            print("    %s: %s" % (k, s if len(s) <= 200 else s[:200] + "..."))
+    return j
+
+
+def maybe_harvest_mature(sess, proxy=None, check_order=False):
+    """检查果树是否成熟(status=2)，成熟则自动摘取变为 status=3(gained)。"""
+    tj = tree_overview(sess, proxy=proxy)
+    prod = tj.get("product") or {}
+    status = prod.get("status")
+    if status == 2:
+        print("果树已成熟（status=2），自动执行摘取 product/gain ...")
+        ok, r = harvest_product(sess, proxy=proxy)
+        if ok:
+            print("  >>> 摘取成功！状态已变为 3（gained 已摘取），下一步可确认地址下单。")
+        else:
+            print("  摘取接口返回：%s" % json.dumps(r, ensure_ascii=False)[:300])
+    elif status == 3:
+        print("果子已处于已摘取状态（status=3），待确认地址下单。")
+    else:
+        lth = prod.get("limited_time_harvesting_period_vo") or {}
+        extra = ("lth次数 %s/%s，挂果 %s/%s斤" % (
+            lth.get("current_cost_water_count"), lth.get("target_cost_water_count"),
+            lth.get("current_weight"), lth.get("target_weight"))) if lth.get("target_weight") else (
+            "本级进度 %s/%s" % (prod.get("level_own_amount"), prod.get("level_amount")))
+        print("果树未成熟：status=%s Lv%s（%s）" % (status, prod.get("level"), extra))
+
+    if check_order:
+        check_order_preview(sess, proxy=proxy)
+    return status
+
+
+def cmd_harvest(args):
+    sess = load_session(args.uid)
+    return maybe_harvest_mature(sess, proxy=getattr(args, "proxy", None), check_order=True)
 
 
 def cmd_water(args):
     sess = load_session(args.uid)
+    proxy = getattr(args, "proxy", None)
+    tj = tree_overview(sess, proxy=proxy)
+    lth0 = (tj.get("product") or {}).get("limited_time_harvesting_period_vo") or {}
+    sw = lth0.get("single_water_cost")
+    if isinstance(sw, (int, float)) and sw > 0:
+        # lth 限时收获模板每次只计 1 次 cc、固定消耗 single_water_cost(10g)：
+        # merge_cost=True 传 20g 会扣 20g 却只算 1 次，必须 merge_cost=False + single_water_cost。
+        per_amt = int(sw)
+        merge_cost = False
+        if int(args.amount) != per_amt:
+            print("限时收获(lth)模板单次固定消耗 %sg 计 1 次，自动按 %sg/次浇水（避免多扣水不加次数）" % (per_amt, per_amt))
+    else:
+        per_amt = int(args.amount)
+        merge_cost = True
+
     url = "%s/api/manor/water/cost?pdduid=%s" % (API, sess["uid"])
     ok = 0
     for i in range(args.times):
@@ -568,20 +671,20 @@ def cmd_water(args):
             "last_stay_time": random.randint(60, 130),
             "can_trigger_random_mission": False,
             "product_scene": 0, "minor": False, "mission_type": 0,
-            "cost_water_amount": int(args.amount), "merge_cost": True,
+            "cost_water_amount": per_amt, "merge_cost": merge_cost,
             "no_activity_popup": True, "fun_id": "app_home",
             "lower_end_device": True, "cost_water_competition_in_scene_icon": False,
             "is_small_screen": True,
         }
-        st, raw, _ = post(url, body, sess=sess, proxy=args.proxy)
-        print("浇水 #%d (%sg) -> %s" % (i + 1, args.amount, st))
+        st, raw, _ = post(url, body, sess=sess, proxy=proxy)
+        print("浇水 #%d (%sg) -> %s" % (i + 1, per_amt, st))
         if st == 200:
             j = json.loads(raw)
             if j.get("error_code") or j.get("result") is False:
                 print("  业务失败: %s %s" % (j.get("error_code"), j.get("error_msg")))
                 break
             print("  " + fmt_progress(j))
-            if args.raw:
+            if getattr(args, "raw", False):
                 print(raw)
             ok += 1
         else:
@@ -857,6 +960,12 @@ def cmd_run(args):
         ok = cmd_water(args)
     print("完成：领水已执行，浏览任务%s，浇水成功 %d/%d 次"
           % ("已执行" if not getattr(args, "no_browse", False) else "已跳过", ok, args.times))
+    # 自动收获进程：浇水后检查果树是否已成熟(status=2)，成熟则自动摘取（不自动下单）
+    try:
+        sess = load_session(args.uid)
+        maybe_harvest_mature(sess, proxy=getattr(args, "proxy", None), check_order=False)
+    except Exception as e:
+        print("成熟摘取检查异常（不影响本轮其它任务）: %s" % e)
 
 
 def cmd_boost(args):
@@ -984,9 +1093,18 @@ def cmd_app_water(args):
 
 
 def cmd_tree_check(args):
-    """判断该号是否已在 App 激活树苗：先刷新 mission/list，再最小量浇水探测 product。"""
+    """判断该号是否已在 App 激活树苗：优先只读 tree/get 判断（0 扣水），未初始化才最小量浇水探测。"""
     sess = load_session(args.uid)
-    uid = str(sess["uid"])
+    tj = tree_overview(sess, proxy=getattr(args, "proxy", None))
+    prod0 = tj.get("product") or {}
+    lth0 = prod0.get("limited_time_harvesting_period_vo") or {}
+    if prod0.get("level") or lth0.get("target_cost_water_count"):
+        print("账号 uid=%s | 果树 Lv%s | %s"
+              % (sess["uid"], prod0.get("level"),
+                 fmt_progress({"now_water_amount": tj.get("water_amount"), "product": prod0})))
+        print(">>> 已激活：树苗已初始化，可直接用 Python 跑 claim / browse / run（只读检测，未扣水）")
+        return True
+
     body = dict(MISSION_LIST_BODY)
     body["tubetoken"] = ""
     st, raw, _ = post("/api/manor/mission/list?pdduid={uid}", body, sess=sess, proxy=args.proxy)
@@ -994,30 +1112,21 @@ def cmd_tree_check(args):
         print("mission/list -> %s %s" % (st, raw[:300]))
         print(">>> 会话可能已被同号 App 登录顶掉，需重新 sms-send + sms-verify")
         return False
-    j = json.loads(raw)
-    print("账号 uid=%s | 水量=%sg | tubetoken 已刷新" % (uid, j.get("water_amount")))
     cost = int(args.arg[0]) if args.arg else 10
-    url = "%s/api/manor/water/cost?pdduid=%s" % (API, uid)
-    cbody = {
-        "screen_token": "", "atw": True, "location_auth": True,
-        "last_stay_time": 12, "can_trigger_random_mission": False,
-        "product_scene": 0, "minor": False, "mission_type": 0,
-        "cost_water_from": 33, "cost_water_amount": cost,
-        "fun_id": "app_home", "lower_end_device": True,
-        "cost_water_competition_in_scene_icon": True, "is_small_screen": True,
-    }
-    st2, raw2, _ = post(url, cbody, sess=sess, proxy=args.proxy)
-    if st2 != 200:
-        print("water/cost 探测 -> %s %s" % (st2, raw2[:300]))
-        return False
-    cj = json.loads(raw2)
-    prod = cj.get("product") or {}
-    own = prod.get("level_own_amount") or prod.get("nutrient") or 0
+    args.amount = str(cost)
+    args.times = 1
+    args.interval = 1.0
+    ok = cmd_water(args)
+    tj2 = tree_overview(sess, proxy=getattr(args, "proxy", None))
+    prod = tj2.get("product") or {}
+    own = prod.get("level_own_amount") or 0
     lvl = prod.get("level") or 0
-    print("探测浇水 %sg | 余额=%sg | 果树 Lv%s | 本级进度 %s/%s"
-          % (cost, cj.get("now_water_amount"), lvl, own, prod.get("level_amount")))
-    if own > 0 or lvl > 0:
-        print(">>> 已激活：树苗已初始化，可直接用 Python 跑 claim / boost / run")
+    lth2 = prod.get("limited_time_harvesting_period_vo") or {}
+    print(">>> 探测后：果树 Lv%s | 本级进度 %s/%s | lth %s/%s"
+          % (lvl, own, prod.get("level_amount"), lth2.get("current_cost_water_count"),
+             lth2.get("target_cost_water_count")))
+    if ok and (own > 0 or lvl > 0 or lth2.get("target_cost_water_count")):
+        print(">>> 已激活：树苗已初始化，可直接用 Python 跑 claim / browse / run")
         return True
     print(">>> 未激活：先用该手机号登录 App 并进一次多多果园领树苗，")
     print("    再用原 etag 重新 sms-send + sms-verify 恢复 Python 会话")
@@ -1100,7 +1209,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["gen", "sms-send", "sms-verify", "refresh", "claim",
-                                    "browse", "boost", "water-gain", "water", "run", "app-water", "tree-check",
+                                    "browse", "harvest", "boost", "water-gain", "water", "run", "app-water", "tree-check",
                                     "status", "orders", "shipping", "call"])
     ap.add_argument("arg", nargs="*", help="sms-verify 的验证码 / shipping 的订单号 / call 的 URL")
     ap.add_argument("--mobile", help="手机号（sms-send / sms-verify 必填）")
@@ -1144,6 +1253,8 @@ def main():
         cmd_claim(args)
     elif args.cmd == "browse":
         cmd_browse(args)
+    elif args.cmd == "harvest":
+        cmd_harvest(args)
     elif args.cmd == "boost":
         cmd_boost(args)
     elif args.cmd == "water-gain":

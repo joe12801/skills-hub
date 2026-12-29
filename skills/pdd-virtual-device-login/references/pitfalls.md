@@ -68,3 +68,7 @@
     - `complete` 响应里的 `mission_list[t]` 是**领奖前**的状态快照（会显示 `us=300, fin>dr`），打印最终状态要用 `water/gain` 响应里的 `mission_list` 或重新查 `mission/list`，否则会误以为还有奖没领而重复调接口。
     - 少数 `u_st=300` 任务（如 `38185`，`reward_type:4132`）属于广告/权益类而非水滴任务，接口返回成功但 `+0g` 是正常现象，跳过即可，别重试轰炸。
     - 浏览任务返回的 `water_amount` 偶发为 `null`（如冷却中 `claim`），汇总水量要以收尾一次 `mission/list` 的 `water_amount` 为准。
+
+45. **`lth` 限时收获模板 `merge_cost=True` 传大额会白扣水**：`type=1`/`type=10110` 等带 `product.limited_time_harvesting_period_vo` 的号，`single_water_cost=10`，每次只计 1 次 `current_cost_water_count`（cc）。用 `merge_cost=True, cost_water_amount=20` 会扣 20g 却只 `cc+1`；改为 `merge_cost=False, cost_water_amount=10` 后每次精准扣 10g 且 `cc+1`。满 `target_cost_water_count` 次后 `cc` 归零重计、`finish_progress_bar_count` 段数 +1，所以循环里发现 `cc` 从高位归零不是 bug 而是跨段了。而 `type=7` 普通成长树无 `lth`，仍用 `merge_cost=True` 20g 才能稳定 `level_own_amount` +12。
+46. **领水果是两段式：先成熟摘取，再下单**：`product.status` 1 生长中、2 成熟待摘、3 已摘取（gained）。没摘取就调 `api/manor-query/order/page/new` 返回 HTTP 400 `error_code=10019`「果子还没摘取，不能下单」。摘取接口是 `POST /api/manor/product/gain`（body `{}`），对应前端 `clickGainFruit` 调用的 `L7`。`run` 已集成成熟自动摘取，但 `order/create/new` 涉及地址与可能的支付/实名，不要无确认自动调。
+47. **只读果树进度用 `POST /api/manor/tree/get`**：body `{"fun_id":"app_home"}`，0 扣水返回完整 `product`（含 `level_own_amount`、`progress_text`、`status`）、`water_amount`、`lth` 等。注意 `progress_text` 对带 `lth` 的号常显示当前阶段剩余百分比口径，成熟进度以 `status` 与 `lth` 为准；`tree/part/get` 是拉 UI 模块碎片的，不要用它查 `product`（缺 `part_id_list` 会 HTTP 500）。

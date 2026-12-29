@@ -5,7 +5,7 @@ display_name: 拼多多自造设备指纹模拟登录与果园任务
 description_zh: 纯 Python 自造完整设备包 + Unicorn 离线算 anti-token，短信登录拼多多后直接跑订单、物流、多多果园浇水与纯 Python 浏览任务领水，并提供新号 App 激活树苗 SOP。
 description_en: Mint a full virtual Pinduoduo Android device fingerprint in pure Python, generate anti-token offline with Unicorn over libpdd_secure.so, log in via SMS, then run orders, logistics and Duoduo Orchard tasks including pure-Python browse missions and watering; includes a one-time App tree-activation SOP.
 metadata:
-  version: 1.3.0
+  version: 1.3.1
   tags:
     - pinduoduo
     - device-fingerprint
@@ -144,6 +144,9 @@ python "$S" boost
 # 一键：refresh → claim → browse → 按 --min-water 判断 → water（cron 推荐）
 python "$S" run 20 --min-water 20
 
+# 检查果树是否成熟（status=2）：成熟则自动摘取（product/gain -> status=3），并只读预检下单页信息
+python "$S" harvest
+
 # run 模式跳过浏览任务，只领水+浇水
 python "$S" run 20 --min-water 20 --no-browse
 
@@ -167,7 +170,7 @@ python "$S" status
 ```
 且**不要带 `cost_water_from`**。实测同一账号（uid `5943053116516`）改用这套参数后：`incrProgress='0.8'`、`level_own_amount` 151→159→167→183→199，纯 Python 浇水真实涨进度，cron 每 2 小时升级生效。
 
-判据以 `merge_cost_water_result_vo.incrProgress` 和 `product.level_own_amount` / `nutrient` / `saved_water` 为准；不同账号果园模板 `product.type` 不同。实测 **收获期模板 `type=1`**（如 uid `3946294907`）的 `product.level_own_amount` 固定 1900/2000、`incrProgress=0`，但收获斤数写在 `product.limited_time_harvesting_period_vo.current_weight`（App 点水壶 50g 水：`0.52→0.55→0.58` 斤，每次 +0.03 斤，`target_weight=3.0`）；`pdd_client.py` 的 `water`/`tree-check`/`app-water` 已同时打印「已收获 x/3斤」。生长期模板 `type=7`（如 uid `5943053116516`）才看 `level_own_amount` 增长。遇到 `incrProgress=0` 先看 `current_weight` 是否变化，再决定是否换号，不要盲目加频。
+判据以 `merge_cost_water_result_vo.incrProgress` 和 `product.level_own_amount` / `nutrient` / `saved_water` 为准；不同账号果园模板 `product.type` 不同。实测 **收获期模板 `type=1`**（如 uid `3946294907`）的 `product.level_own_amount` 固定 1900/2000、`incrProgress=0`，但收获斤数写在 `product.limited_time_harvesting_period_vo.current_weight`（App 点水壶 50g 水：`0.52→0.55→0.58` 斤，每次 +0.03 斤，`target_weight=3.0`）；`pdd_client.py` 的 `water`/`tree-check` 会自动识别 `lth` 限时收获模板并按最优参数浇水（见 3.3 节）。生长期模板 `type=7`（如 uid `5943053116516`）才看 `level_own_amount` 增长。遇到 `incrProgress=0` 先看 `current_weight` 是否变化，再决定是否换号，不要盲目加频。
 
 App 点水壶完整链（见 `app-water`）：前置 `common/apply/activity(201632)` → `manor/water/cost` → 后置 `apply/activity(201811/201082)` → `manor/report`（`scene=26 actionName=watering_success` 等）。
 
@@ -192,6 +195,22 @@ App 点水壶完整链（见 `app-water`）：前置 `common/apply/activity(2016
 5. **多轮与上限**：`u_st == 200` 且 `fin < max_count` 时继续下一轮（轮间默认间隔 `0.8s`）；连续两轮 `(fin, dr, us)` 无变化立即停止防止空转。默认每个任务最多 `--browse-rounds 12` 轮（或尊重服务端 `max_count` 先到先停）。
 
 实测结果（纯 Python，未连手机）：`3946294907` 水量从 56g 一路涨到 **1181g**（`38625` 十轮每轮 +88g 直至 `u_st=400`，另有 `38631` +60g、`38594` +20g 等）；`3788200909` 与 `5943053116516` 的 `36155` 也能稳定每轮 +10g。少数非扫描型奖励任务（如 `38185`，`reward_type:4132` 广告权益）`u_st=300` 但两种领奖接口都不发水，脚本会安全跳过，不影响其它任务。
+
+
+### 3.3 按模板自适应浇水、成熟自动摘取与登录态有效期（v1.3.1）
+
+**果树状态机**（`manor/tree/get` 只读接口，`product.status`）：`1=planting`（生长中）→ `2=mature`（成熟待摘）→ 调 `POST /api/manor/product/gain`（body `{}`，对应前端 `clickGainFruit` / `L7`）摘取 → `3=gained`（已摘取）→ `api/manor-query/order/page/new`（只读预检下单页）→ `api/manor/order/create/new`（下单）。未摘取直接查 `order/page/new` 会返回 `10019`「果子还没摘取，不能下单」。`run` 结尾已自动执行「status=2 自动摘取」，但**不自动创建订单**（避免收货地址或小额支付误操作）；`tree-check` 也已改为只读优先（已激活时 0 扣水）。
+
+**`lth` 限时收获模板浇水坑（`type=1` / `type=10110`）**：这类号 `lth.single_water_cost=10`，每次浇水只计 **1 次有效次数 `current_cost_water_count`（cc）**。实测若用 `merge_cost=True` 传 `20g` 会**扣 20g 却只给 `cc+1`**（浪费一半水）；必须用 **`merge_cost=False` + `cost_water_amount=single_water_cost(10g)`**，每次精准扣 10g、`cc+1`、满 `target_cost_water_count` 次后 `finish_progress_bar_count`（段数）+1 并重置 `cc`。普通成长树（如 `type=7`，无 `lth`）继续用 `merge_cost=True` 每次 20g（`incrProgress≈0.6`、`level_own_amount` +12）。`cmd_water` 已先只读 `tree/get` 判断有无 `lth` 自动分流，`fmt_progress` 同时打印次数、段数与斤数。
+
+**登录态与 Cookie 有效期速查**：
+
+| 凭据 | 名义有效期 | 实际失效主因与处理 |
+|---|---|---|
+| App `access_token` / `acid`（`sessions/*.json`） | 通常 7~30 天级（长会话） | **同号 App 重登/换设备互踢**（立刻 `424 / 40001`）、风控失效（`40003`）；cron 每 2 小时请求本身有保活作用，掉了走 `sms-send`/`sms-verify` 恢复 |
+| 果园 `tubetoken` | 随每次响应轮换（短时链式） | 不可拿旧值复用；脚本自动按 uid 落盘接力到 `tubetokens.json` |
+| `anti-token` / body `screen_token` | 秒级~极短时效 | 绑定时间戳与 host，必须每次用 `Mint().info4` 现算，禁止缓存复用 |
+| H5 网页 Cookie `PDDAccessToken`（`pdd-logistics`） | 几天到约 1~2 周 | 浏览器登出/清 Cookie、异地登录或风控；失效后需重新从手机 H5 提取 |
 
 ## 4. 订单与物流
 
@@ -235,7 +254,7 @@ python "$S" call "https://api.pinduoduo.com/api/manor/mission/list?pdduid=<uid>"
 
 | 文件 | 说明 |
 |---|---|
-| `scripts/pdd_client.py` | 唯一命令行入口：`gen` / `sms-send` / `sms-verify` / `refresh` / `claim` / `browse` / `boost` / `water-gain` / `water` / `run` / `app-water` / `tree-check` / `status` / `orders` / `shipping` / `call` |
+| `scripts/pdd_client.py` | 唯一命令行入口：`gen` / `sms-send` / `sms-verify` / `refresh` / `claim` / `browse` / `harvest` / `boost` / `water-gain` / `water` / `run` / `app-water` / `tree-check` / `status` / `orders` / `shipping` / `call` |
 | `scripts/pdd_secure_emu.py` | Unicorn ARM64 加载器 + libc/JNIEnv 桩 + `Mint.info4/info3` |
 | `references/protocol.md` | SO 逆向符号与地址、RC4 指纹算法、接口清单、风控链路 |
 | `references/pitfalls.md` | 实测踩坑清单与错误码对照 |
