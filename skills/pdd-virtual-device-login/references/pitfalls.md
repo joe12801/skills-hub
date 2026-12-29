@@ -33,7 +33,7 @@
 20. **领水成功但 `result=null`**：`/api/manor/mission/complete/gain` 的奖励在 `gain_amount`/`reward_list`，原版只看 `result` 会误报"未领取"。
 21. **`/api/manor/common/water/gain` type=33 返回 `920002`**：「新版浇水 pk-领奖时无相关活动信息」，说明该号无此活动，非签名问题。
 22. **连续浇水必须沿 `tubetoken` 轮换链**：每次响应返回新 token，不更新下一次会失败；按 uid 落盘隔离。
-23. **定时领水每天 3 次**：`mission_type=36155` 的 `max_count=3`，间隔由 `scan_second` 控制；用完即 `result=false`。
+23. **定时领水按服务端 `max_count` 限量**：`mission_type=36155` 的 `max_count` 实测 2~3 轮不等，轮间有短 CD（`u_st=250`）；且它属于扫描型任务，领奖要走 `water/gain`（`complete/gain` 返回 `result=false`），跑完所有轮次后当天 `u_st=400` 或次日 `next_available_time` 刷新。
 24. **多多买菜订单（`PO-` 开头）物流 403**：服务端拦截，网页/App 均无法直读提货码，别硬试。
 25. **订单要带 `type=all&pdduid=<uid>`**：用 `api-shb1.pinduoduo.com`，`api.pinduoduo.com/api/order/v4/list` 会 403/40003。
 
@@ -51,5 +51,20 @@
 32. **浇水参数不对会只扣水不涨进度（已解决）**：早期 Python 用 `atw=true`、`last_stay_time=12`、`cost_water_from=33`、`cost_water_competition_in_scene_icon=true`，HTTP 200 且扣水但 `incrProgress='0'`。App 真实参数必须是 `atw=false`、`last_stay_time=60~130`、`merge_cost=true`、`no_activity_popup=true`、`cost_water_competition_in_scene_icon=false`，且去掉 `cost_water_from`；实测 `incrProgress='0.8'`，进度随浇水真实增长。注意 `incrProgress='0'` 本身不代表没涨，要看 `product.level_own_amount`/`nutrient`/`saved_water` 的变化。
 33. **不同账号果园模板不同**：`product.type` 有 `1`、`7`、`10110` 等；`type=1` 的号（如 uid 3946294907）`level_own_amount` 固定 1900/2000、`incrProgress=0`，但 `product.limited_time_harvesting_period_vo.current_weight` 会随 `water/cost` 增长（50g≈+0.03斤，0.52→0.55→0.58）。`type=7` 的号（如 uid 5943053116516）走 `level_own_amount` 增长。看进度前先分清模板，别把 `type=1` 误判成“不涨进度”。
 34. **App 登录顶掉 Python 令牌后的快速恢复**：同号 App 登录会让 Python 会话失效（`mission/list` 返回 `40001`）。若明文抓到了 `/api/sigerus/login_mobile` 响应，直接把其中的 `access_token`、`acid` 写回 `~/.pdd-virtual-device/sessions/pdd_full_session_<uid>.json` 即可恢复纯 Python 调用（无需重新发短信；`uin`、`mobile_id` 与账号绑定，不变）。此前先备份会话文件。
-34. **同手机号 App 与 Python 未必互踢**：实测 MI 5s Plus App 登录 132****1607 对应 `pdduid=3895090112125`，而 Python 自造设备包同手机号登录 uid=`5943053116516`，两个 uid 并存且业务接口均 200；只有 `mission/list` 返回 `424/40001` 才需要重新发码恢复。
-35. **mitmproxy 12 启动入口变了**：`python -m mitmproxy.tools.dump` 静默退出，需用 `python -c "from mitmproxy.tools.main import mitmdump; mitmdump()" --listen-host ... --listen-port 8888 -s pdd_recorder.py`；抓完务必删除手机 UID 10157 的两条 DNAT 规则，否则 App 会一直「网络不太顺畅」。
+35. **同手机号 App 与 Python 未必互踢**：实测 MI 5s Plus App 登录 132****1607 对应 `pdduid=3895090112125`，而 Python 自造设备包同手机号登录 uid=`5943053116516`，两个 uid 并存且业务接口均 200；只有 `mission/list` 返回 `424/40001` 才需要重新发码恢复。
+36. **mitmproxy 12 启动入口变了**：`python -m mitmproxy.tools.dump` 静默退出，需用 `python -c "from mitmproxy.tools.main import mitmdump; mitmdump()" --listen-host ... --listen-port 8888 -s pdd_recorder.py`；抓完务必删除手机上拼多多 UID 的 DNAT/REJECT 规则（`iptables` nat/filter OUTPUT 与 `ip6tables` filter OUTPUT 都要查）并把 `http_proxy` 设为 `:0`，否则 App 会一直「网络不太顺畅」。注意不同设备/卸载重装后 PDD UID 会变（如 10157、10205），按 `dumpsys package com.xunmeng.pinduoduo | grep userId` 实时查询。
+37. **抓包清理别在 Git Bash 双引号里嵌套 `$()`**：`adb shell "..."` 双引号内的 `$(settings get ...)` 会被本地 Git Bash 先展开导致命令没发到手机。复杂清理写成 LF 换行的 `.sh` 脚本用 `adb shell "su -c 'sh -s'" < clean.sh` 执行，删规则把 `iptables -S` 输出的 `-A` 换成 `-D` 整条回传最稳。
+38. **`load_session` 别用子串匹配文件名**：`str(uid) in basename` 会把 `pdd_full_session_<uid>.bak.json` 也匹配进来并按 mtime 排序可能误读备份。必须精确匹配 `pdd_full_session_<uid>.json`，且默认列表只收 uid 部分全为数字的文件。
+
+## 浏览任务纯 Python 闭环（v1.3.0）
+
+39. **`screen_token` 字段装的其实是 anti-token**：果园 H5 bundle 模块 8824 的 `Qo`（`getAntiContentAsync`）证实，前端提交给 `mission/complete`、`water/gain` 的 body `screen_token` 就是 anti-content。用 `Mint().info4(ts=..., host="api.pinduoduo.com")` 现算填入即可，同时请求头 `anti-token` 也要新鲜。
+40. **`post(token=...)` 的 `token` 参数是 `tubetoken` 不是 anti-token**：`pdd_client.post` 会把 `token` 写进 `body["tubetoken"]` 并覆盖自动轮换链。传 body 字段直接放 dict 里（如 `"screen_token": anti_token()`），`token` 参数留空让 `post` 自己维护 `tubetokens.json`。
+41. **`mission/complete` 必须带 `scan_mission:true` 与 body `screen_token`**：只发 `{"mission_type": t}` 或只走 `mission/complete/gain` 会报 `10016` 或 `result:false`。实测成功形状为 URL 带 `?ts=<ms>&pdduid=<uid>`，body 带 `mission_type, biz_ext_map:{}, app_name:"", activity_id, scan_mission:true, screen_token`，不依赖 `page_sn` 也不需要真的等满 `scan_second`。
+42. **任务发现不能只读顶层 `mission_list` 也不能不看 `is_open`**：大量浏览任务嵌套在 `activity_vo_map[*].mission_list` / `task_list[*].mission_list`，需递归收集并记录父级 `activity_id`（`m2a`）；同时 `source` 多试 `MAIN`、`WATER_LIST_ICON`、`MISSION_LIST_BODY`。但过滤候选时必须 `u_st==200` 且 `is_open is True` 且 `scan_second` 非空且有 `reward_type==1` 水滴奖励，否则会把几十个未开放任务（`is_open:false`）当候选白跑。
+43. **`water/gain` 与 `complete/gain` 适用场景不同**：前端 `missionWaterToGain` 和 `ddgy_view_twice.completeCallBack` 调的都是 `api/manor/water/gain`（body `gain_time:1, mission_type, screen_token`）。`36155` 等任务完成后为 `u_st=300 / fin>dr`，`complete/gain` 对它返回 `result:false`，换 `water/gain` 立即 `+10g`；反过来部分老档位只认 `complete/gain`，所以策略是「先 `water/gain`，失败回退 `complete/gain`」。判成功看 `error_code in (None,0)` 且 `gain_amount`/`reward_list`/`result` 非空。
+44. **多轮任务、CD 与完成快照陷阱**：
+    - 多轮任务看 `max_count`（如 `38625` `max_count=10`，每轮 +88g，跑满 10 轮后 `u_st=400`）；`u_st=250/350` 是冷却期（如 `36155` 轮间 CD 几十秒），不要 sleep 空等，留给下一轮 cron。
+    - `complete` 响应里的 `mission_list[t]` 是**领奖前**的状态快照（会显示 `us=300, fin>dr`），打印最终状态要用 `water/gain` 响应里的 `mission_list` 或重新查 `mission/list`，否则会误以为还有奖没领而重复调接口。
+    - 少数 `u_st=300` 任务（如 `38185`，`reward_type:4132`）属于广告/权益类而非水滴任务，接口返回成功但 `+0g` 是正常现象，跳过即可，别重试轰炸。
+    - 浏览任务返回的 `water_amount` 偶发为 `null`（如冷却中 `claim`），汇总水量要以收尾一次 `mission/list` 的 `water_amount` 为准。

@@ -19,6 +19,7 @@
     python pdd_client.py sms-verify 123456 --mobile 13800138000
     python pdd_client.py refresh
     python pdd_client.py claim
+    python pdd_client.py browse
     python pdd_client.py water 50 --times 3
     python pdd_client.py run 50
     python pdd_client.py tree-check 10
@@ -182,9 +183,10 @@ def load_session(uid=None):
     if not os.path.isdir(SESS_DIR):
         raise RuntimeError("尚无登录会话：先执行 sms-send / sms-verify")
     files = [os.path.join(SESS_DIR, f) for f in os.listdir(SESS_DIR)
-             if f.startswith("pdd_full_session_") and f.endswith(".json")]
+             if f.startswith("pdd_full_session_") and f.endswith(".json")
+             and f[len("pdd_full_session_"):-len(".json")].isdigit()]
     if uid:
-        files = [f for f in files if str(uid) in os.path.basename(f)]
+        files = [f for f in files if os.path.basename(f) == "pdd_full_session_%s.json" % uid]
     if not files:
         raise RuntimeError("没有匹配的会话 uid=%s" % uid)
     files.sort(key=os.path.getmtime, reverse=True)
@@ -377,29 +379,146 @@ def cmd_refresh(args):
         print("  %s" % raw[:300])
 
 
+def anti_token(host="api.pinduoduo.com"):
+    """现算 anti-token；前端 body 里的 screen_token 字段装的也是它。"""
+    return Mint().info4(ts=int(time.time() * 1000), host=host)
+
+
+def _is_auth_error(st, j):
+    if st in (401, 403, 424):
+        return True
+    return isinstance(j, dict) and j.get("error_code") in (40001, 40002, 424)
+
+
+def _parse_body(j):
+    return j if isinstance(j, dict) else {}
+
+
+def _gain_ok(j):
+    j = _parse_body(j)
+    if j.get("error_code") not in (None, 0):
+        return False
+    return bool(j.get("result") or j.get("gain_amount") or j.get("reward_list"))
+
+
+def _gain_water_delta(j):
+    """从 water/gain 或 complete/gain 响应里提取本次实得水滴克数。"""
+    j = _parse_body(j)
+    if isinstance(j.get("gain_amount"), (int, float)) and j.get("gain_amount") > 0:
+        return int(j["gain_amount"])
+    total = 0
+    for r in j.get("reward_list") or []:
+        if isinstance(r, dict) and r.get("reward_type") == 1:
+            total += int(r.get("reward_amount") or 0)
+    return total
+
+
+def mission_water_gain(sess, mission_type, proxy=None):
+    """果园通用领水（对应前端 missionWaterToGain -> api/manor/water/gain）。
+
+    36155 等 random_mode 任务必须走这里；complete/gain 对它们会返回 result:false。
+    """
+    body = {
+        "gain_time": 1, "mission_type": int(mission_type),
+        "store_to_water_bag": False, "screen_token": anti_token(),
+    }
+    return post("/api/manor/water/gain?pdduid={uid}", body, sess=sess, proxy=proxy)
+
+
+def mission_complete_gain(sess, mission_type, proxy=None):
+    """旧版 complete/gain 领奖，作为非 random_mode 任务的回退通道。"""
+    body = {
+        "mission_type": int(mission_type), "gain_time": 1, "no_reward": False,
+        "store_to_water_bag": False, "extra_info_map": {},
+        "screen_token": anti_token(),
+    }
+    url = "%s/api/manor/mission/complete/gain?ts=%d&pdduid={uid}" % (
+        API, int(time.time() * 1000))
+    return post(url, body, sess=sess, proxy=proxy)
+
+
+def mission_complete_scan(sess, mission_type, activity_id=0, proxy=None):
+    """扫描/浏览任务完成上报（对应前端 zT -> mission/complete?ts=...）。
+
+    scan_mission=True、body 内 screen_token、?ts= 缺一不可，否则 result:false / 10016。
+    """
+    body = {
+        "mission_type": int(mission_type), "biz_ext_map": {}, "app_name": "",
+        "activity_id": int(activity_id or 0), "scan_mission": True,
+        "screen_token": anti_token(),
+    }
+    url = "%s/api/manor/mission/complete?ts=%d&pdduid={uid}" % (
+        API, int(time.time() * 1000))
+    return post(url, body, sess=sess, proxy=proxy)
+
+
+def _grant_mission_reward(sess, t, proxy=None):
+    """先 water/gain，失败回退 complete/gain。返回 (ok, j, amount, st, raw)。"""
+    st, raw, _ = mission_water_gain(sess, t, proxy=proxy)
+    try:
+        j = json.loads(raw)
+    except Exception:
+        j = {}
+    if st == 200 and _gain_ok(j):
+        return True, j, _gain_water_delta(j), st, raw
+    if _is_auth_error(st, j):
+        return False, j, 0, st, raw
+    st2, raw2, _ = mission_complete_gain(sess, t, proxy=proxy)
+    try:
+        j2 = json.loads(raw2)
+    except Exception:
+        j2 = {}
+    if st2 == 200 and _gain_ok(j2):
+        return True, j2, _gain_water_delta(j2), st2, raw2
+    return False, j2, 0, st2, raw2
+
+
 def cmd_claim(args):
     sess = load_session(args.uid)
-    body = {
-        "mission_type": MISSION_TIMED_DROP, "gain_time": 1, "no_reward": False,
-        "store_to_water_bag": False, "extra_info_map": {}, "fun_pl": 8,
-    }
-    url = "%s/api/manor/mission/complete/gain?ts=%d&pdduid=%s" % (
-        API, int(time.time() * 1000), sess["uid"])
-    st, raw, _ = post(url, body, sess=sess, proxy=args.proxy)
-    print("定时领水滴 -> %s" % st)
+    proxy = getattr(args, "proxy", None)
+    st, raw, _ = mission_water_gain(sess, MISSION_TIMED_DROP, proxy=proxy)
+    j = _parse_body(json.loads(raw)) if raw else {}
+    if st == 200 and _gain_ok(j):
+        print("定时领水滴 (water/gain) -> %s" % st)
+        print("  获得 %sg | 余额 %sg" % (_gain_water_delta(j), j.get("water_amount")))
+        if getattr(args, "raw", False):
+            print(raw)
+        return st, raw
+
+    # 回退：部分账号/时段 complete/gain 可直接领；仍失败则先 complete 再 water/gain
+    st2, raw2, _ = mission_complete_gain(sess, MISSION_TIMED_DROP, proxy=proxy)
+    j2 = _parse_body(json.loads(raw2)) if raw2 else {}
+    if st2 == 200 and _gain_ok(j2):
+        print("定时领水滴 (complete/gain) -> %s" % st2)
+        print("  获得 %sg | 余额 %sg" % (_gain_water_delta(j2), j2.get("water_amount")))
+        if getattr(args, "raw", False):
+            print(raw2)
+        return st2, raw2
+
+    if not _is_auth_error(st, j) and not _is_auth_error(st2, j2):
+        stc, rawc, _ = mission_complete_scan(sess, MISSION_TIMED_DROP, 0, proxy=proxy)
+        jc = _parse_body(json.loads(rawc)) if rawc else {}
+        if stc == 200 and jc.get("result"):
+            st, raw = mission_water_gain(sess, MISSION_TIMED_DROP, proxy=proxy)
+            j = _parse_body(json.loads(raw)) if raw else {}
+            if st == 200 and _gain_ok(j):
+                print("定时领水滴 (complete+water/gain) -> %s" % st)
+                print("  获得 %sg | 余额 %sg" % (_gain_water_delta(j), j.get("water_amount")))
+                if getattr(args, "raw", False):
+                    print(raw)
+                return st, raw
+        st, raw, j = st2, raw2, j2
+
+    print("定时领水滴 -> %s（未领取）" % st)
     if st == 200:
-        j = json.loads(raw)
         ml = j.get("mission_list") or {}
         nxt = (ml.get(str(MISSION_TIMED_DROP)) or {}).get("next_available_time")
-        if j.get("result") or j.get("gain_amount") or j.get("reward_list"):
-            print("  获得 %sg | 余额 %sg | 下次可领 %s" % (
-                j.get("gain_amount"), j.get("water_amount"),
-                datetime.datetime.fromtimestamp(nxt).strftime("%H:%M:%S") if nxt else "已领完今日次数"))
-        else:
-            print("  未领取：今日次数可能已用完（error_code=%s）" % j.get("error_code"))
+        print("  今日次数可能已用完或在冷却中（error_code=%s, next=%s）" % (
+            j.get("error_code"),
+            datetime.datetime.fromtimestamp(nxt).strftime("%H:%M:%S") if nxt else "-"))
     else:
         print("  %s" % raw[:300])
-    if args.raw:
+    if getattr(args, "raw", False):
         print(raw)
     return st, raw
 
@@ -473,18 +592,252 @@ def cmd_water(args):
     return ok
 
 
+def _mission_extra(m):
+    ei = m.get("extra_info") or {}
+    if isinstance(ei, str):
+        try:
+            ei = json.loads(ei)
+        except Exception:
+            ei = {}
+    return ei if isinstance(ei, dict) else {}
+
+
+def _water_reward(m):
+    total = 0
+    for r in m.get("reward_info") or []:
+        if isinstance(r, dict) and r.get("reward_type") == 1:
+            total += int(r.get("min_reward_amount") or r.get("reward_amount") or 0)
+    return total
+
+
+def _collect_mission_tree(j, found, m2a):
+    """mission/list 里任务既在顶层 mission_list，也嵌套在 activity_vo_map[*] 内，需递归收集。"""
+    def collect_ml(ml, aid=0):
+        vals = ml.values() if isinstance(ml, dict) else (ml if isinstance(ml, list) else [])
+        for m in vals:
+            if isinstance(m, dict) and m.get("type"):
+                try:
+                    t = int(m["type"])
+                except Exception:
+                    continue
+                found[t] = m
+                if aid:
+                    try:
+                        m2a.setdefault(t, set()).add(int(aid))
+                    except Exception:
+                        pass
+
+    def walk(o, aid=0):
+        if isinstance(o, dict):
+            raw_aid = o.get("activity_id")
+            cur_aid = int(raw_aid) if str(raw_aid or "").isdigit() else aid
+            for k, v in o.items():
+                if k in ("mission_list", "mission_map"):
+                    collect_ml(v, cur_aid)
+                else:
+                    walk(v, cur_aid)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v, aid)
+
+    collect_ml(j.get("mission_list"), 0)
+    walk(j.get("activity_vo_map") or {}, 0)
+
+
+def _query_missions(sess, proxy=None):
+    """多来源拉取任务列表并合并，返回 (water, found, m2a, auth_err)。"""
+    bodies = [
+        {"source": "MAIN", "fun_id": "app_home", "lower_end_device": True},
+        {"source": "WATER_LIST_ICON", "fun_id": "app_home"},
+        dict(MISSION_LIST_BODY),
+    ]
+    found, m2a = {}, {}
+    water, auth_err = None, False
+    for i, b in enumerate(bodies):
+        st, raw, _ = post("/api/manor/mission/list?pdduid={uid}", b, sess=sess, proxy=proxy)
+        try:
+            j = json.loads(raw)
+        except Exception:
+            j = {}
+        if _is_auth_error(st, j):
+            auth_err = True
+            break
+        if st != 200 or not isinstance(j, dict):
+            continue
+        if isinstance(j.get("water_amount"), (int, float)):
+            water = j["water_amount"]
+        _collect_mission_tree(j, found, m2a)
+        if i + 1 < len(bodies):
+            time.sleep(0.3)
+    return water, found, m2a, auth_err
+
+
+def cmd_browse(args):
+    """纯 Python 浏览任务闭环：领就绪奖励 + 扫描任务多轮完成 + water/gain 领奖。
+
+    关键过滤：u_st=200(COMPLETABLE) 且 is_open=True 且 scan_second 非空且有水滴奖励。
+    u_st=250/350 为 CD 冷却，u_st=400 为已完成，均不空转。
+    """
+    sess = load_session(args.uid)
+    proxy = getattr(args, "proxy", None)
+    interval = float(getattr(args, "browse_interval", 0.8) or 0.8)
+    max_rounds = int(getattr(args, "browse_rounds", 12) or 12)
+    uid = sess["uid"]
+    print("浏览任务开始 uid=%s（最多 %d 轮/任务）" % (uid, max_rounds))
+
+    w_cur, found, m2a, auth_err = _query_missions(sess, proxy=proxy)
+    if auth_err:
+        print("  会话失效或登录态被顶（HTTP 424/40001），请重新登录后再试")
+        return 0
+    w0 = w_cur
+    print("  起始水量 %sg | 发现任务 %d 个" % (w_cur, len(found)))
+
+    total_gain = 0
+    # Phase 1：领取已就绪（u_st=300 或 fin>dr）的任务奖励
+    ready_ts = []
+    for t, m in sorted(found.items()):
+        fin = m.get("finished_count") or 0
+        dr = m.get("drawed_count") or 0
+        us = m.get("unified_status")
+        if us == 300 or (fin > dr and us not in (250, 350, 400)):
+            ready_ts.append(t)
+    for t in ready_ts:
+        ok, j, amt, st, _ = _grant_mission_reward(sess, t, proxy=proxy)
+        if _is_auth_error(st, j):
+            print("  会话失效，终止浏览任务")
+            return total_gain
+        w_before = w_cur
+        if ok:
+            w_after = j.get("water_amount")
+            if isinstance(w_after, (int, float)):
+                w_cur = w_after
+            real = int(w_cur - w_before) if isinstance(w_before, (int, float)) and w_cur > w_before else amt
+            total_gain += max(0, real)
+            print("  [领奖] t=%s -> +%sg (余额 %s)" % (t, real, w_cur))
+        else:
+            print("  [领奖跳过] t=%s ec=%s" % (t, j.get("error_code")))
+        time.sleep(max(0.3, interval * 0.7))
+
+    if ready_ts:
+        w_ref, found, m2a, auth_err = _query_missions(sess, proxy=proxy)
+        if auth_err:
+            print("  会话失效，终止浏览任务")
+            return total_gain
+        if isinstance(w_ref, (int, float)):
+            w_cur = w_ref
+
+    # Phase 2：开放的扫描/浏览任务，多轮 complete(scan_mission=True) + 按需 water/gain
+    cands = []
+    for t, m in found.items():
+        ei = _mission_extra(m)
+        if (m.get("unified_status") == 200 and m.get("is_open")
+                and ei.get("scan_second") and _water_reward(m) > 0):
+            cands.append((t, _water_reward(m), ei.get("scan_second")))
+    cands.sort(key=lambda x: -x[1])
+    print("  开放浏览候选 %d 个: %s" % (len(cands), [c[0] for c in cands]))
+
+    for t, rw, ss in cands:
+        aids = sorted(a for a in (m2a.get(t) or set()) if a)[:2]
+        if 0 not in aids:
+            aids.append(0)
+        prev_sig = None
+        for rnd in range(max_rounds):
+            round_done = False
+            cont = False
+            for aid in aids:
+                st, raw, _ = mission_complete_scan(sess, t, aid, proxy=proxy)
+                try:
+                    j = json.loads(raw)
+                except Exception:
+                    j = {}
+                if _is_auth_error(st, j):
+                    print("  会话失效，终止浏览任务")
+                    return total_gain
+                if st != 200 or not j.get("result"):
+                    continue
+
+                round_done = True
+                w_beg = w_cur
+                ml = (j.get("mission_list") or {}).get(str(t)) or {}
+                fin = ml.get("finished_count")
+                dr = ml.get("drawed_count")
+                us = ml.get("unified_status")
+                mc = ml.get("max_count")
+                if isinstance(j.get("water_amount"), (int, float)):
+                    w_cur = j["water_amount"]
+                w_after_c = w_cur
+
+                if us == 300 or (isinstance(fin, int) and isinstance(dr, int) and fin > dr):
+                    ok_g, jg, gamt, stg, _ = _grant_mission_reward(sess, t, proxy=proxy)
+                    if _is_auth_error(stg, jg):
+                        print("  会话失效，终止浏览任务")
+                        return total_gain
+                    if isinstance(jg.get("water_amount"), (int, float)):
+                        w_cur = jg["water_amount"]
+                    mlg = (jg.get("mission_list") or {}).get(str(t)) or {}
+                    fin_g = mlg.get("finished_count", fin)
+                    dr_g = mlg.get("drawed_count", dr)
+                    us_g = mlg.get("unified_status", us)
+                    diff = int(w_cur - w_beg) if isinstance(w_beg, (int, float)) else 0
+                    if diff <= 0 and ok_g and isinstance(w_after_c, (int, float)) and isinstance(w_cur, (int, float)):
+                        diff = max(gamt, int(w_cur - w_after_c))
+                    got = max(0, diff) if (ok_g or diff > 0) else 0
+                    total_gain += got
+                    print("  [浏览+领奖] t=%s 第%d轮 aid=%s -> +%sg (余额 %s, us=%s, fin=%s/%s)"
+                          % (t, rnd + 1, aid, got, w_cur, us_g, fin_g, dr_g))
+                    us = us_g
+                else:
+                    diff = int(w_cur - w_beg) if isinstance(w_beg, (int, float)) else 0
+                    got = max(0, diff)
+                    total_gain += got
+                    print("  [浏览完成] t=%s 第%d轮 aid=%s -> +%sg (余额 %s, fin=%s/%s, us=%s, max=%s)"
+                          % (t, rnd + 1, aid, got, w_cur, fin, dr, us, mc))
+
+                cont = bool(us == 200 and (mc is None or (fin or 0) < mc))
+                sig = (fin, dr, us)
+                if sig == prev_sig:
+                    cont = False
+                prev_sig = sig
+                break
+
+            if not round_done or not cont:
+                break
+            time.sleep(interval)
+        time.sleep(max(0.2, interval * 0.5))
+
+    # 收尾重新查一次水量，确保汇总口径为服务端真实余额
+    try:
+        st_e, raw_e, _ = post("/api/manor/mission/list?pdduid={uid}",
+                              {"source": "MAIN", "fun_id": "app_home"}, sess=sess, proxy=proxy)
+        if st_e == 200:
+            we = json.loads(raw_e).get("water_amount")
+            if isinstance(we, (int, float)):
+                w_cur = we
+    except Exception:
+        pass
+    net = int(w_cur - w0) if isinstance(w_cur, (int, float)) and isinstance(w0, (int, float)) else total_gain
+    print("浏览任务结束 uid=%s：起始 %sg -> 当前 %sg（净增 %+sg）" % (uid, w0, w_cur, net))
+    return net
+
+
 def cmd_run(args):
     cmd_refresh(args)
     st, raw = cmd_claim(args)
-    tk = None
     cur_water = None
     if st == 200:
         try:
             cj = json.loads(raw)
-            tk = cj.get("tubetoken")
             cur_water = cj.get("water_amount")
         except Exception:
             pass
+
+    if not getattr(args, "no_browse", False):
+        try:
+            cmd_browse(args)
+        except Exception as e:
+            print("浏览任务异常（继续后续浇水流程）: %s" % e)
+        cur_water = None  # 浏览后重新查询最新水量，避免用到旧余额判断 min_water
+
     if cur_water is None:
         sess = load_session(args.uid)
         body = dict(MISSION_LIST_BODY)
@@ -502,13 +855,8 @@ def cmd_run(args):
         ok = 0
     else:
         ok = cmd_water(args)
-    try:
-        cj = json.loads(raw)
-        claimed = bool(cj.get("result") or cj.get("gain_amount") or cj.get("reward_list"))
-    except Exception:
-        claimed = False
-    print("完成：领水 %s，浇水成功 %d/%d 次"
-          % ("成功" if claimed else "未领取", ok, args.times))
+    print("完成：领水已执行，浏览任务%s，浇水成功 %d/%d 次"
+          % ("已执行" if not getattr(args, "no_browse", False) else "已跳过", ok, args.times))
 
 
 def cmd_boost(args):
@@ -752,7 +1100,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["gen", "sms-send", "sms-verify", "refresh", "claim",
-                                    "boost", "water-gain", "water", "run", "app-water", "tree-check",
+                                    "browse", "boost", "water-gain", "water", "run", "app-water", "tree-check",
                                     "status", "orders", "shipping", "call"])
     ap.add_argument("arg", nargs="*", help="sms-verify 的验证码 / shipping 的订单号 / call 的 URL")
     ap.add_argument("--mobile", help="手机号（sms-send / sms-verify 必填）")
@@ -762,6 +1110,9 @@ def main():
     ap.add_argument("--min-water", type=int, default=0, help="run 模式水量保留阈值，低于等于则跳过浇水（默认 0 不保护）")
     ap.add_argument("--times", type=int, default=1, help="连续浇水次数（默认 1）")
     ap.add_argument("--interval", type=float, default=1.5, help="连续浇水间隔秒")
+    ap.add_argument("--browse-rounds", type=int, default=12, help="browse/run 每个多轮浏览任务的最大轮数（默认 12）")
+    ap.add_argument("--browse-interval", type=float, default=0.8, help="browse/run 浏览轮次间隔秒（默认 0.8）")
+    ap.add_argument("--no-browse", action="store_true", help="run 模式跳过浏览任务，只领水+浇水")
     ap.add_argument("--type", default="33", help="water-gain 的 type（默认 33）")
     ap.add_argument("--proxy", help="可选 HTTP 代理 HOST:PORT")
     ap.add_argument("--raw", action="store_true", help="输出原始 JSON")
@@ -791,6 +1142,8 @@ def main():
         cmd_refresh(args)
     elif args.cmd == "claim":
         cmd_claim(args)
+    elif args.cmd == "browse":
+        cmd_browse(args)
     elif args.cmd == "boost":
         cmd_boost(args)
     elif args.cmd == "water-gain":
