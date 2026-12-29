@@ -652,19 +652,28 @@ def cmd_water(args):
     tj = tree_overview(sess, proxy=proxy)
     lth0 = (tj.get("product") or {}).get("limited_time_harvesting_period_vo") or {}
     sw = lth0.get("single_water_cost")
-    if isinstance(sw, (int, float)) and sw > 0:
-        # lth 限时收获模板每次只计 1 次 cc、固定消耗 single_water_cost(10g)：
-        # merge_cost=True 传 20g 会扣 20g 却只算 1 次，必须 merge_cost=False + single_water_cost。
+    is_lth = isinstance(sw, (int, float)) and sw > 0
+    if is_lth:
+        # lth 限时收获模板以 single_water_cost(通常 10g) 为 1 个有效单位推进 cc：
+        # 固定按 per_amt=sw 单浇可整除不残留零头（余额 <10g 的碎水无法形成一次有效 cc）。
         per_amt = int(sw)
         merge_cost = False
         if int(args.amount) != per_amt:
-            print("限时收获(lth)模板单次固定消耗 %sg 计 1 次，自动按 %sg/次浇水（避免多扣水不加次数）" % (per_amt, per_amt))
+            print("限时收获(lth)模板单次固定 %sg 推进 1 次，按 %sg/次精准浇水" % (per_amt, per_amt))
     else:
         per_amt = int(args.amount)
         merge_cost = True
 
+    bal = tj.get("water_amount")
+    if bal is None:
+        bal = (tj.get("user_water_info") or {}).get("water_amount")
+    if isinstance(bal, (int, float)) and bal < per_amt:
+        print("当前水量 %sg 不足单次浇水 %sg，跳过浇水（不空发请求）" % (bal, per_amt))
+        return 0
+
     url = "%s/api/manor/water/cost?pdduid=%s" % (API, sess["uid"])
     ok = 0
+    prev_cc = lth0.get("current_cost_water_count") if is_lth else None
     for i in range(args.times):
         body = {
             "screen_token": "", "atw": False, "location_auth": True,
@@ -687,6 +696,23 @@ def cmd_water(args):
             if getattr(args, "raw", False):
                 print(raw)
             ok += 1
+            mc = j.get("merge_cost_water_result_vo") or {}
+            bal_now = j.get("now_water_amount")
+            cc_now = ((j.get("product") or {}).get("limited_time_harvesting_period_vo") or {}).get("current_cost_water_count") if is_lth else None
+            if mc.get("canCostWaterAmount") == 0:
+                print("  本次实际消耗水量为 0（水量不足），提前结束连浇（本轮共成功 %d 次）" % ok)
+                break
+            if is_lth and isinstance(cc_now, (int, float)) and isinstance(prev_cc, (int, float)) and cc_now < prev_cc:
+                # cc 跨段归零属正常：prev_cc 接近 tcc 时允许继续，不当作停滞
+                pass
+            elif is_lth and isinstance(cc_now, (int, float)) and isinstance(prev_cc, (int, float)) and cc_now == prev_cc:
+                print("  有效浇水次数未增加（%s），提前结束连浇" % cc_now)
+                break
+            if isinstance(cc_now, (int, float)):
+                prev_cc = cc_now
+            if isinstance(bal_now, (int, float)) and bal_now < per_amt and i + 1 < args.times:
+                print("  剩余水量 %sg 不足下一次 %sg，连浇提前结束（本轮共成功 %d 次）" % (bal_now, per_amt, ok))
+                break
         else:
             print("  %s" % raw[:300])
             break

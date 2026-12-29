@@ -5,7 +5,7 @@ display_name: 拼多多自造设备指纹模拟登录与果园任务
 description_zh: 纯 Python 自造完整设备包 + Unicorn 离线算 anti-token，短信登录拼多多后直接跑订单、物流、多多果园浇水与纯 Python 浏览任务领水，并提供新号 App 激活树苗 SOP。
 description_en: Mint a full virtual Pinduoduo Android device fingerprint in pure Python, generate anti-token offline with Unicorn over libpdd_secure.so, log in via SMS, then run orders, logistics and Duoduo Orchard tasks including pure-Python browse missions and watering; includes a one-time App tree-activation SOP.
 metadata:
-  version: 1.3.1
+  version: 1.3.2
   tags:
     - pinduoduo
     - device-fingerprint
@@ -201,7 +201,13 @@ App 点水壶完整链（见 `app-water`）：前置 `common/apply/activity(2016
 
 **果树状态机**（`manor/tree/get` 只读接口，`product.status`）：`1=planting`（生长中）→ `2=mature`（成熟待摘）→ 调 `POST /api/manor/product/gain`（body `{}`，对应前端 `clickGainFruit` / `L7`）摘取 → `3=gained`（已摘取）→ `api/manor-query/order/page/new`（只读预检下单页）→ `api/manor/order/create/new`（下单）。未摘取直接查 `order/page/new` 会返回 `10019`「果子还没摘取，不能下单」。`run` 结尾已自动执行「status=2 自动摘取」，但**不自动创建订单**（避免收货地址或小额支付误操作）；`tree-check` 也已改为只读优先（已激活时 0 扣水）。
 
-**`lth` 限时收获模板浇水坑（`type=1` / `type=10110`）**：这类号 `lth.single_water_cost=10`，每次浇水只计 **1 次有效次数 `current_cost_water_count`（cc）**。实测若用 `merge_cost=True` 传 `20g` 会**扣 20g 却只给 `cc+1`**（浪费一半水）；必须用 **`merge_cost=False` + `cost_water_amount=single_water_cost(10g)`**，每次精准扣 10g、`cc+1`、满 `target_cost_water_count` 次后 `finish_progress_bar_count`（段数）+1 并重置 `cc`。普通成长树（如 `type=7`，无 `lth`）继续用 `merge_cost=True` 每次 20g（`incrProgress≈0.6`、`level_own_amount` +12）。`cmd_water` 已先只读 `tree/get` 判断有无 `lth` 自动分流，`fmt_progress` 同时打印次数、段数与斤数。
+**`lth` 限时收获模板浇水规则（`type=1` / `type=10110`）**：这类号 `lth.single_water_cost=10`，`cc`（`current_cost_water_count`）按 **每消耗 10g 水计 1 次**推进（实测 `merge_cost=True, 20g` 也会 `cc+2`；`merge_cost=False, 10g` 则 `cc+1`）。脚本统一按 **`merge_cost=False` + `cost_water_amount=single_water_cost(10g)`** 单次精准浇水，避免余额留下不足 10g 的碎水无法形成有效 `cc`。`cc` 灌满 `target_cost_water_count` 次后本段管完成，`tree/get` 里 `finish_progress_bar_count`（共 4 段管）+1、`cc` 归零重计，并结算一次挂果斤数 `current_weight`（前端进度文案为「满 X 斤包邮到家，浇水加速收获」，`target_weight` 即 1 斤或 3 斤目标）。普通成长树（如 `type=7`，无 `lth`）继续用 `merge_cost=True`（`incrProgress≈0.6`、`level_own_amount` 每 20g +12）。
+
+**果树成熟阶段与收获条件**：
+- `level` 枚举：`1 sprout` → `2 sapling` → `3 growing` → `4 blooming` → `5 fruiting(挂果)` → `6 mature`（另有 7/8 大果阶段）。`progress_text` 是前端 `progressLeftText`（当前 `level_own_amount` 距离本级 `level_amount` 的剩余百分比）。
+- 进入 Lv5 后果实子阶段看 `fruit_stage_add_sub_level_vo.level`：`0 青果` → `1 微甜` → `2 甜果` → `3 转色` → `4 RIPENED 熟透`。`lth` 号即使子阶段已到 `4`（熟透），仍需继续浇水攒 `current_weight` 达到 `target_weight` 并由服务端将 `product.status` 置为 `2`。
+- **`cmd_water` 连浇自动早停（v1.3.2）**：连浇前先只读 `tree/get` 拿余额，余额小于单次水量直接跳过（0 空请求）；每次浇水后若实际耗水 `canCostWaterAmount==0`、或 `cc` 未增加、或剩余余额不足下一次单次水量，立即结束连浇。因此 `--times 30` 可以放心用于「有多少水就集中浇多少水」场景。
+- **`lth` 号推荐 cron（不保底集中浇水）**：`* */2 * * * ... boost --uid <UID> && ... run 10 --min-water 0 --times 30 --interval 1.5 --uid <UID>`。原因：`lth` 号进度靠水滴转化，设 `--min-water 20` 会让余额常年卡在 20g 以下空转；取消保底并允许多次连浇，能把当天领到的浏览水/定时水全部即时转成 `cc` 进度。多个号 cron 错开 5 分钟避免并发写 `tubetokens.json`。
 
 **登录态与 Cookie 有效期速查**：
 
