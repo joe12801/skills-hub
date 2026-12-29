@@ -1,11 +1,11 @@
 ---
 name: pdd-virtual-device-login
-description: "纯 Python 自造拼多多 App 完整设备指纹（etag/pdd_id_v1/lat/api_uid/mobile_id + Unicorn 离线执行 libpdd_secure.so DeviceNative.info4 现算 anti-token），走 /api/sigerus/mobile/code/request 发码与 /api/sigerus/login_mobile 短信登录，拿到独立 access_token 后不连 ADB、不借 App 签名、不依赖抓包文件即可调用订单、物流、多多果园领水滴/浇水/助力任务。当用户说「用新指纹登录拼多多」「自己生成设备 ID 登录」「纯 Python 模拟拼多多登录」「不用手机做多多果园任务」「领水滴浇水」「自造设备包查订单」或需要脱离手机维持拼多多 App 登录态时使用。不适用：只查 H5 订单物流与取件码（优先用 pdd-logistics 技能，无需 SO）；需要过滑块/人脸识别等强实名风控时。"
+description: "纯 Python 自造拼多多 App 完整设备指纹（etag/pdd_id_v1/lat/api_uid/mobile_id + Unicorn 离线执行 libpdd_secure.so DeviceNative.info4 现算 anti-token），走 /api/sigerus/mobile/code/request 发码与 /api/sigerus/login_mobile 短信登录，拿到独立 access_token 后不连 ADB、不借 App 签名、不依赖抓包文件即可调用订单、物流、多多果园领水滴/浇水/助力任务；含新号 App 激活树苗 SOP 与 tree-check 激活判定。当用户说「用新指纹登录拼多多」「自己生成设备 ID 登录」「纯 Python 模拟拼多多登录」「不用手机做多多果园任务」「领水滴浇水」「自造设备包查订单」「激活新号/激活树苗」或需要脱离手机维持拼多多 App 登录态时使用。不适用：只查 H5 订单物流与取件码（优先用 pdd-logistics 技能，无需 SO）；需要过滑块/人脸识别等强实名风控时。"
 display_name: 拼多多自造设备指纹模拟登录与果园任务
-description_zh: 纯 Python 自造完整设备包 + Unicorn 离线算 anti-token，短信登录拼多多后直接跑订单、物流、多多果园领水滴与浇水，全程脱离手机。
-description_en: Mint a full virtual Pinduoduo Android device fingerprint in pure Python, generate anti-token offline with Unicorn over libpdd_secure.so, log in via SMS, then run orders, logistics and Duoduo Orchard tasks without ADB or the phone.
+description_zh: 纯 Python 自造完整设备包 + Unicorn 离线算 anti-token，短信登录拼多多后直接跑订单、物流、多多果园领水滴与浇水，并提供新号 App 激活树苗 SOP。
+description_en: Mint a full virtual Pinduoduo Android device fingerprint in pure Python, generate anti-token offline with Unicorn over libpdd_secure.so, log in via SMS, then run orders, logistics and Duoduo Orchard tasks; includes a one-time App tree-activation SOP.
 metadata:
-  version: 1.0.0
+  version: 1.1.0
   tags:
     - pinduoduo
     - device-fingerprint
@@ -20,7 +20,7 @@ agent_created: true
 
 一句话：**自己造一套 Android 设备身份，纯 Python 离线算出 `anti-token`，短信登录拿独立 `access_token`，之后订单、物流、多多果园全部脱离手机直接跑。**
 
-与 `pdd-logistics` 的区别：那个技能走手机 H5 的 `PDDAccessToken` Cookie（查单号/取件码，无需 SO）；本技能走 **App 协议栈 + 自造设备包**，能登录、能查订单物流、能跑果园任务，且登录态与手机 App 完全独立，不会互踢。
+与 `pdd-logistics` 的区别：那个技能走手机 H5 的 `PDDAccessToken` Cookie（查单号/取件码，无需 SO）；本技能走 **App 协议栈 + 自造设备包**，能登录、能查订单物流、能跑果园任务，日常不依赖手机。**唯一例外是新号首次激活树苗**：每个新号需要先在 App 登录并进一次多多果园初始化果树，之后才能纯 Python 跑；且同号双端仍可能互踢（见第 2 节）。
 
 ## 何时使用
 
@@ -78,7 +78,45 @@ python "$S" sms-verify 123456 --mobile 13800138000
 
 登录后即可一直复用会话：不需要重复登录，除非同手机号在 App 端重新登录把 token 顶掉，或服务端长时间不活跃使其失效。判断方式：`python "$S" refresh` 返回 HTTP 200 即在线；出现 401/403/40003 就重新走 `sms-send` + `sms-verify`。
 
-## 2. 多多果园任务
+## 2. 新号首次激活 SOP（每个号只做一次）
+
+**结论**：每个新号都需要在拼多多 App 里登录并进一次多多果园领树苗，服务端才会初始化该号的果树状态；未激活时纯 Python `water/cost` 虽返回 HTTP 200 且照常扣水，但果树进度为 `0/2000`、不记入树。激活是一次性的，之后领水、浇水、查单、cron 都可纯 Python 自动跑；**但真正涨果树进度/完成 60g、100g 浏览任务仍要靠 App 点击**（`mission/complete/gain` 直接调这些档位返回 `10016 前端不允许完成的任务`，`water/cost` 的 `incrProgress=0`）。
+
+标准五步（按顺序，别跳步）：
+
+```bash
+S="{baseDir}/scripts/pdd_client.py"
+
+# 1) 纯 Python 为该号生成设备包并短信登录（每个号独立设备包与会话，不能复用）
+python "$S" gen --force
+python "$S" sms-send --mobile 13800138000
+python "$S" sms-verify 123456 --mobile 13800138000
+
+# 2) 在一台空闲的手机上，用拼多多 App 登录同一个手机号，进入「多多果园」领树苗
+#    （ADB 操作时注意：同一台设备一天通常只能登录一个账号做果园任务）
+#    此步会顶掉第 1 步的 Python access_token，属正常现象
+
+# 3) 用原设备指纹重新发码登录，恢复 Python 会话（需要用户再提供一次验证码）
+python "$S" sms-send --mobile 13800138000
+python "$S" sms-verify 654321 --mobile 13800138000
+
+# 4) 判定是否激活成功（刷新 mission/list + 最小量 10g 浇水探测 product 字段）
+python "$S" tree-check 10
+#    输出「>>> 已激活：树苗已初始化」即可进入第 5 步
+#    若输出「>>> 未激活」，回到第 2 步在 App 里确认已领到树苗
+
+# 5) 多机部署时，把 sessions/、device.json、tubetokens.json 同步到执行 cron 的机器，
+#    touch 该号 session 使其成为默认账号，再验证 refresh 返回 200
+```
+
+关键坑：
+
+- **会话互斥**：App 登录同号会使 Python `access_token` 失效（`mission/list` 返回 `424 / 40001`）。所以「App 激活完 → 必须重新发码恢复 → 再上 cron」，且以后每次回 App 点任务都要重复恢复这一步。
+- **激活判定依据**：看 `water/cost` 响应中的 `product.level` 与 `product.level_own_amount`（旧版为 `nutrient`）；两者均为 0 视为未激活。不要看 `nutrient / saved_water`，激活后常见的是 `level_own_amount`（如 `Lv5 1900/2000`）。
+- **按号隔离**：`tubetoken` 按 uid 落盘轮换，切换账号时用 `--uid` 指定，避免串号。
+- **多号策略**：一个号跑通脚本链路后，其余每个号仍须各自完成「独立登录 + App 激活一次 + 恢复 Python 会话」，不可直接复用已激活号的会话。
+
+## 3. 多多果园任务
 
 ```bash
 # 只读体检：刷新 tubetoken、看水量与可领任务档位
@@ -93,16 +131,20 @@ python "$S" water-gain 33
 # 浇水（默认每次 50g，tubetoken 沿轮换链自动接力）
 python "$S" water 50 --times 3
 
-# 一键：refresh → claim → water
-python "$S" run 50 --times 3
+# 领取推荐隐藏水滴档位（如 37203，+20g/次，有冷却）
+python "$S" boost
+
+# 一键：refresh → claim → water，--min-water 保护水量不被浇空（cron 推荐）
+python "$S" run 20 --min-water 20
 
 # 查助力任务档位与可邀请好友
 python "$S" status
 ```
 
 **领水判定坑**：`mission/complete/gain` 成功时 `result` 为 `null`，真实奖励在 `gain_amount` / `reward_list` 中；脚本已同时检查这几个字段，不要只看 `result`。
+**定时水滴限量**：`mission_type=36155` 每天只有 3 次，用完后别靠高频 cron 空转浇水；配合 `--min-water` 与 `boost` 维持水量。
 
-## 3. 订单与物流
+## 4. 订单与物流
 
 ```bash
 python "$S" orders                       # 订单列表 order_list_v4
@@ -113,7 +155,7 @@ python "$S" shipping 261207-192518623661124 --raw
 
 多多买菜（`PO-` 开头订单）详情/提货码 App 侧也会拦，属业务限制，不要硬试。
 
-## 4. 任意 App 接口
+## 5. 任意 App 接口
 
 ```bash
 python "$S" call "https://api.pinduoduo.com/api/manor/mission/list?pdduid=<uid>" '{"fun_pl":8}'
@@ -121,7 +163,7 @@ python "$S" call "https://api.pinduoduo.com/api/manor/mission/list?pdduid=<uid>"
 
 自动带 `accesstoken` + 现算 `anti-token` + 当前 uid 的 `tubetoken`。
 
-## 5. 排障速查
+## 6. 排障速查
 
 | 现象 | 原因与处置 |
 |---|---|
@@ -129,18 +171,19 @@ python "$S" call "https://api.pinduoduo.com/api/manor/mission/list?pdduid=<uid>"
 | `anti-token` 生成结果为 `None` | 重复构建 `Mint` 导致；保持单例，进程内只 `build()` 一次 |
 | `54001` 发码被拦 | 换新 `etag`（`gen --force`）或换手机号/出口 IP；若响应带 `verify_auth_token`，脚本会缓存并按 etag 匹配附带，仍需用户在 App 侧完成对应滑块验证 |
 | `40006` 验证码错误/失效 | 验证码过期，重新 `sms-send` 并让用户提供最新码 |
-| `403 / 40003` | 会话 `access_token` 被顶掉或失效，重新登录；先 `refresh` 确认 |
+| `403 / 40003` 或 `424 / 40001` | 会话 `access_token` 被同号 App 登录顶掉或失效，按第 2 步重新 `sms-send` + `sms-verify` |
 | `920002` water/gain | 该账号没有「新版浇水 PK」活动，非签名问题，跳过即可 |
 | `54011` | UA / `x-pdd-queries` 与 SO 内嵌指纹不一致，恢复默认配套值 |
 | 响应乱码 `\x1f\x8b` | gzip 压缩，脚本已自动解压 |
+| `tree-check` 显示未激活 | 该号未在 App 进过多多果园领树苗，先按第 2 步激活再恢复 Python 会话 |
 
 更详细的逆向地址、SO 符号、风控链路见 `references/protocol.md`；历史踩坑见 `references/pitfalls.md`。
 
-## 6. 脚本与参考
+## 7. 脚本与参考
 
 | 文件 | 说明 |
 |---|---|
-| `scripts/pdd_client.py` | 唯一命令行入口：`gen` / `sms-send` / `sms-verify` / `refresh` / `claim` / `water-gain` / `water` / `run` / `status` / `orders` / `shipping` / `call` |
+| `scripts/pdd_client.py` | 唯一命令行入口：`gen` / `sms-send` / `sms-verify` / `refresh` / `claim` / `boost` / `water-gain` / `water` / `run` / `tree-check` / `status` / `orders` / `shipping` / `call` |
 | `scripts/pdd_secure_emu.py` | Unicorn ARM64 加载器 + libc/JNIEnv 桩 + `Mint.info4/info3` |
 | `references/protocol.md` | SO 逆向符号与地址、RC4 指纹算法、接口清单、风控链路 |
 | `references/pitfalls.md` | 实测踩坑清单与错误码对照 |

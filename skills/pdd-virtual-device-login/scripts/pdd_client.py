@@ -21,6 +21,7 @@
     python pdd_client.py claim
     python pdd_client.py water 50 --times 3
     python pdd_client.py run 50
+    python pdd_client.py tree-check 10
     python pdd_client.py orders
     python pdd_client.py shipping <order_sn>
     python pdd_client.py status
@@ -537,6 +538,47 @@ def cmd_boost(args):
     return total
 
 
+def cmd_tree_check(args):
+    """判断该号是否已在 App 激活树苗：先刷新 mission/list，再最小量浇水探测 product。"""
+    sess = load_session(args.uid)
+    uid = str(sess["uid"])
+    body = dict(MISSION_LIST_BODY)
+    body["tubetoken"] = ""
+    st, raw, _ = post("/api/manor/mission/list?pdduid={uid}", body, sess=sess, proxy=args.proxy)
+    if st != 200:
+        print("mission/list -> %s %s" % (st, raw[:300]))
+        print(">>> 会话可能已被同号 App 登录顶掉，需重新 sms-send + sms-verify")
+        return False
+    j = json.loads(raw)
+    print("账号 uid=%s | 水量=%sg | tubetoken 已刷新" % (uid, j.get("water_amount")))
+    cost = int(args.arg[0]) if args.arg else 10
+    url = "%s/api/manor/water/cost?pdduid=%s" % (API, uid)
+    cbody = {
+        "screen_token": "", "atw": True, "location_auth": True,
+        "last_stay_time": 12, "can_trigger_random_mission": False,
+        "product_scene": 0, "minor": False, "mission_type": 0,
+        "cost_water_from": 33, "cost_water_amount": cost,
+        "fun_id": "app_home", "lower_end_device": True,
+        "cost_water_competition_in_scene_icon": True, "is_small_screen": True,
+    }
+    st2, raw2, _ = post(url, cbody, sess=sess, proxy=args.proxy)
+    if st2 != 200:
+        print("water/cost 探测 -> %s %s" % (st2, raw2[:300]))
+        return False
+    cj = json.loads(raw2)
+    prod = cj.get("product") or {}
+    own = prod.get("level_own_amount") or prod.get("nutrient") or 0
+    lvl = prod.get("level") or 0
+    print("探测浇水 %sg | 余额=%sg | 果树 Lv%s | 本级进度 %s/%s"
+          % (cost, cj.get("now_water_amount"), lvl, own, prod.get("level_amount")))
+    if own > 0 or lvl > 0:
+        print(">>> 已激活：树苗已初始化，可直接用 Python 跑 claim / boost / run")
+        return True
+    print(">>> 未激活：先用该手机号登录 App 并进一次多多果园领树苗，")
+    print("    再用原 etag 重新 sms-send + sms-verify 恢复 Python 会话")
+    return False
+
+
 def cmd_status(args):
     sess = load_session(args.uid)
     st, raw, _ = post("/api/manor-query/assist/mission?pdduid={uid}",
@@ -613,8 +655,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["gen", "sms-send", "sms-verify", "refresh", "claim",
-                                    "boost", "water-gain", "water", "run", "status", "orders",
-                                    "shipping", "call"])
+                                    "boost", "water-gain", "water", "run", "tree-check",
+                                    "status", "orders", "shipping", "call"])
     ap.add_argument("arg", nargs="*", help="sms-verify 的验证码 / shipping 的订单号 / call 的 URL")
     ap.add_argument("--mobile", help="手机号（sms-send / sms-verify 必填）")
     ap.add_argument("--force", action="store_true", help="gen 强制重新生成设备包")
@@ -660,6 +702,8 @@ def main():
         cmd_water(args)
     elif args.cmd == "run":
         cmd_run(args)
+    elif args.cmd == "tree-check":
+        cmd_tree_check(args)
     elif args.cmd == "status":
         cmd_status(args)
     elif args.cmd == "orders":
