@@ -566,9 +566,8 @@ def fmt_progress(j):
     ]
     lth = prod.get("limited_time_harvesting_period_vo") or {}
     if lth.get("target_cost_water_count"):
-        parts.append("有效浇水次数 %s/%s" % (
+        parts.append("本管次数 %s/%s" % (
             lth.get("current_cost_water_count"), lth.get("target_cost_water_count")))
-        parts.append("段数 %s" % lth.get("finish_progress_bar_count"))
     else:
         parts.append("本级进度 %s/%s" % (
             prod.get("level_own_amount", prod.get("nutrient")), prod.get("level_amount")))
@@ -630,8 +629,9 @@ def maybe_harvest_mature(sess, proxy=None, check_order=False):
         print("果子已处于已摘取状态（status=3），待确认地址下单。")
     else:
         lth = prod.get("limited_time_harvesting_period_vo") or {}
-        extra = ("lth次数 %s/%s，挂果 %s/%s斤" % (
-            lth.get("current_cost_water_count"), lth.get("target_cost_water_count"),
+        extra = ("已完成管数 %s/4，当前管 %s/%s 次，挂果 %s/%s斤" % (
+            lth.get("finish_progress_bar_count"), lth.get("current_cost_water_count"),
+            lth.get("target_cost_water_count"),
             lth.get("current_weight"), lth.get("target_weight"))) if lth.get("target_weight") else (
             "本级进度 %s/%s" % (prod.get("level_own_amount"), prod.get("level_amount")))
         print("果树未成熟：status=%s Lv%s（%s）" % (status, prod.get("level"), extra))
