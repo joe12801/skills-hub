@@ -441,9 +441,11 @@ def cmd_water(args):
                 print("  业务失败: %s %s" % (j.get("error_code"), j.get("error_msg")))
                 break
             prod = j.get("product") or {}
-            print("  余额 %sg | 果树进度 %s/%s | 累计浇水 %sg" % (
-                j.get("now_water_amount"), prod.get("nutrient"),
-                prod.get("level_amount"), prod.get("saved_water")))
+            print("  余额 %sg | 果树 Lv%s | 本级进度 %s/%s | 浇水 %sg" % (
+                j.get("now_water_amount"), prod.get("level"),
+                prod.get("level_own_amount", prod.get("nutrient")),
+                prod.get("level_amount"),
+                prod.get("level_own_amount", prod.get("saved_water"))))
             if args.raw:
                 print(raw)
             ok += 1
