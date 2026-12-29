@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **53** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **54** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -138,6 +138,7 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | 技能 | 说明 |
 |---|---|
 | [`android-hotspot-capture`](skills/android-hotspot-capture) | Windows 开移动热点抓安卓 App 包与协议逆向全流程：自动安装/修复 Wireshark、Npcap、VC++ 1603（用 vs/18 的 14.52 版）与 pktmon 免安装备选；按 `InterfaceGuid` 匹配热点虚拟网卡（避开 `InterfaceIndex` ≠ `tshark -D` 序号与中文接口名坑）；无线调试配对、APK/split 提取与安装注意；Root 机自动对齐版本部署 frida-server（回环监听 + adb 自动分配本地转发端口），用 Frida 17 keylog 不装 CA 解密 HTTPS（兼容 Frida 17 无 `getGlobalExportByName` / 多进程自动重挂 / 默认 detach 保活 App）；`--keylog` 抓包与密钥同步启停并自动解密出域名排行与 HTTP/1.1+HTTP/2 摘要；自带 native socket 追踪、Frida 17 Java bridge esbuild 自动打包运行器、Cipher/Mac/MessageDigest 加解密 hook 与 RPC 主动调用、androguard DEX 检索工具，附全套踩坑手册、JNI 索引与登录链/签名/设备指纹逆向方法论。 |
+| [`kuaishou-nebula-coins`](skills/kuaishou-nebula-coins) | 快手极速版（NEBULA，`14.11.40.12202`）纯 Python 签到、宝箱、看视频计时上报与视频红包领金币：自带 Unicorn SO 离线签名（`__NS_sig3`/`__NS_xfalcon`/`kas`）与 **1.5MB 最小化 APK**（只含 2 个 `seg_res` bitcode、反篡改校验用 `video_yh_loading_icon.png` 与签名 META-INF，输出与 112MB 原版 APK 逐字节一致），复用本人已有 `api_st`+`api_client_salt`，**不含任何短信登录接口**、Cookie 仅内存不落盘、输出纯 JSON。含三套前缀铁律（KRN `/rest/nebula` vs 原生 `unionTask` `/rest/n`，打错前缀 `task/reward` 死返 `10023`）、POST JSON `common_form` 进 URL query 而 JSON body 不进 `pt`、`uQaTag=`/`__NSWJ=` 空值键保留（缺了报 `50` 签名验证失败）、看视频「先攒池拿 `grantInfo` 轮换 `reportId`、再 `/task/reward` 领红包入账」两阶段闭环，实测 `totalCoin` 21→6509→6584→6670 逐笔到账，附接口字段/错误码表与最小 APK 踩坑链。 |
 
 ### 邮箱
 
