@@ -192,7 +192,8 @@ class NebulaApiClient:
             out[ku] = vu
         return out
 
-    def build_request_any(self, method, path, query=None, form=None, json_body=None, extra_headers=None):
+    def build_request_any(self, method, path, query=None, form=None, json_body=None, extra_headers=None,
+                          sign_json_body=False):
         method = method.upper()
         is_json = json_body is not None
         biz_q = list(query.items()) if isinstance(query, dict) else ([(k, v) for k, v in query] if query else [])
@@ -215,9 +216,11 @@ class NebulaApiClient:
         both = self._manual_parse_q(q_str)
         post_form_items = None
         body_bytes = None
+        body_str = None
         ct = None
         if is_json:
-            body_bytes = json.dumps(json_body, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+            body_str = json.dumps(json_body, ensure_ascii=False, separators=(',', ':'))
+            body_bytes = body_str.encode('utf-8')
             ct = 'application/json; charset=UTF-8'
         elif method in ('POST', 'PUT') or form is not None:
             post_form_items = [(str(k), str(v)) for k, v in biz_f] + [(str(k), str(v)) for k, v in self.common_form]
@@ -228,6 +231,10 @@ class NebulaApiClient:
 
         clean = {k: v for k, v in both.items() if not k.startswith('__NS') and k not in ('sig', 'sig2')}
         pt = ''.join('%s=%s' % (k, clean[k]) for k in sorted(clean))
+        # KRN isJsonAndSig / sigForJsonBody（Lmdn/c;->c）：pt 末尾原样拼接紧凑 JSON 请求体字符串
+        # 仅用于显式声明 sigForJsonBody 的接口（如 /rest/n/ug/encourage/task/report），默认关闭以兼容普通 JSON 接口。
+        if is_json and sign_json_body and body_str is not None:
+            pt = pt + body_str
 
         kw, xgs, ks = self._ensure_signers()
         with _silence_native():
@@ -256,9 +263,10 @@ class NebulaApiClient:
             headers.update(extra_headers)
         return url, body_bytes, headers
 
-    def api(self, method, path, query=None, form=None, json_body=None, extra_headers=None):
+    def api(self, method, path, query=None, form=None, json_body=None, extra_headers=None, sign_json_body=False):
         url, body, headers = self.build_request_any(
-            method, path, query=query, form=form, json_body=json_body, extra_headers=extra_headers)
+            method, path, query=query, form=form, json_body=json_body,
+            extra_headers=extra_headers, sign_json_body=sign_json_body)
         resp = self.http.request(method.upper(), url, data=body, headers=headers, timeout=30)
         for k, v in resp.cookies.items():
             self.cookies[k] = v
@@ -636,6 +644,185 @@ class KuaishouEncourageClient(NebulaApiClient):
             'claims': claims,
         }
 
+    # ---------------- 扩展日常任务（原生纯 HTTP，无需 Node） ----------------
+
+    @staticmethod
+    def _find_tasks_matching(tasks_data, pred):
+        """在任务数据所有列表/字典字段中递归查找满足条件的任务项（去重，按 taskId/taskStatus/title 对象）。"""
+        found = []
+        seen = set()
+
+        def walk(obj):
+            if isinstance(obj, dict):
+                oid = id(obj)
+                if oid in seen:
+                    return
+                seen.add(oid)
+                if 'taskId' in obj and ('taskStatus' in obj or 'taskToken' in obj or 'title' in obj):
+                    try:
+                        if pred(obj):
+                            found.append(obj)
+                            return
+                    except Exception:
+                        pass
+                for v in obj.values():
+                    walk(v)
+            elif isinstance(obj, list):
+                for v in obj:
+                    walk(v)
+
+        walk(tasks_data or {})
+        return found
+
+    @staticmethod
+    def _parse_ext_params(task):
+        ext = (task or {}).get('extParams') or {}
+        if isinstance(ext, str):
+            try:
+                ext = json.loads(ext)
+            except Exception:
+                ext = {}
+        return ext if isinstance(ext, dict) else {}
+
+    def push_signin_report(self, verify_balance=True):
+        """60279 打开推送每日领金币：仅当 stagePrize 中存在 status==2（可领取）档位时领取一次。
+
+        状态约定（实测）：2=可领取，3=该档已领，4=明天可领，5=未开启。
+        上报路径 GET /rest/nebula/encourage/unionTask/pushSignIn/report，query 取 extParams 去掉 stagePrize。
+        """
+        before = self.get_coin_balance() if verify_balance else None
+        try:
+            td = self.get_tasks_data()
+        except Exception as e:
+            return {'name': 'pushSignIn', 'ok': False, 'skipped': False, 'error': str(self._redact(e))}
+
+        tasks = self._find_tasks_matching(
+            td, lambda t: t.get('taskId') == 60279 or self._parse_ext_params(t).get('taskMaterialType') == 'pushSignIn')
+        if not tasks:
+            return {'name': 'pushSignIn', 'ok': True, 'skipped': True, 'reason': 'task_not_in_list'}
+
+        t = tasks[0]
+        ext = self._parse_ext_params(t)
+        sp = ext.get('stagePrize') or []
+        if isinstance(sp, str):
+            try:
+                sp = json.loads(sp)
+            except Exception:
+                sp = []
+        sp_list = [x for x in sp if isinstance(x, dict)] if isinstance(sp, list) else []
+        claimable = [x for x in sp_list if x.get('status') == 2]
+
+        if not claimable:
+            after = self.get_coin_balance() if verify_balance else None
+            return {
+                'name': 'pushSignIn', 'ok': True, 'skipped': True,
+                'reason': 'no_stage_status_2',
+                'taskStatus': t.get('taskStatus'),
+                'stageStatuses': [x.get('status') for x in sp_list],
+                'beforeCoin': before, 'afterCoin': after,
+                'deltaCoin': (after - before) if isinstance(before, int) and isinstance(after, int) else 0,
+            }
+
+        q = {}
+        for k, v in ext.items():
+            if k == 'stagePrize' or isinstance(v, (dict, list)) or v is None:
+                continue
+            q[str(k)] = str(v)
+        q.setdefault('pageRef', '999')
+        q.setdefault('taskMaterialType', 'pushSignIn')
+        q.pop('taskId', None)
+
+        time.sleep(2.0)
+        sc, j = self.api('GET', self.KRN_PREFIX + '/encourage/unionTask/pushSignIn/report', query=q)
+        time.sleep(2.0)
+        after = self.get_coin_balance() if verify_balance else None
+        d = j.get('data') if isinstance(j.get('data'), dict) else {}
+        return {
+            'name': 'pushSignIn', 'ok': (sc == 200 and j.get('result') == 1),
+            'skipped': False, 'httpStatus': sc, 'result': j.get('result'),
+            'error_msg': j.get('error_msg'),
+            'amount': d.get('amount') or d.get('awardAmount') or d.get('coinCount'),
+            'beforeCoin': before, 'afterCoin': after,
+            'deltaCoin': (after - before) if isinstance(before, int) and isinstance(after, int) else None,
+        }
+
+    def mall_browse_report(self, verify_balance=True):
+        """浏览金币商城（61542）：动态读取任务 extParams.ztReportParams，向 krnReportUrl 发 JSON 上报。
+
+        签名方式：sigForJsonBody（pt 拼接紧凑 JSON body），header 带 KdsNsr: true（实测已验证）。
+        每次运行最多上报 1 次；taskStatus 已为 TASK_COMPLETED 时跳过。
+        """
+        before = self.get_coin_balance() if verify_balance else None
+        try:
+            td = self.get_tasks_data()
+        except Exception as e:
+            return {'name': 'mallBrowse', 'ok': False, 'skipped': False, 'error': str(self._redact(e))}
+
+        def is_mall_task(t):
+            if t.get('taskId') == 61542:
+                return True
+            title = str(t.get('title') or '')
+            ext = self._parse_ext_params(t)
+            return '金币商城' in title and isinstance(ext.get('ztReportParams'), dict)
+
+        tasks = self._find_tasks_matching(td, is_mall_task)
+        if not tasks:
+            return {'name': 'mallBrowse', 'ok': True, 'skipped': True, 'reason': 'task_not_in_list'}
+
+        t = tasks[0]
+        if t.get('taskStatus') == 'TASK_COMPLETED':
+            after = self.get_coin_balance() if verify_balance else None
+            return {
+                'name': 'mallBrowse', 'ok': True, 'skipped': True,
+                'reason': 'task_already_completed', 'taskStatus': t.get('taskStatus'),
+                'beforeCoin': before, 'afterCoin': after,
+                'deltaCoin': (after - before) if isinstance(before, int) and isinstance(after, int) else 0,
+            }
+
+        ext = self._parse_ext_params(t)
+        zp = ext.get('ztReportParams') or {}
+        if isinstance(zp, str):
+            try:
+                zp = json.loads(zp)
+            except Exception:
+                zp = {}
+        if not isinstance(zp, dict) or not zp.get('taskId'):
+            return {'name': 'mallBrowse', 'ok': True, 'skipped': True, 'reason': 'no_ztReportParams'}
+
+        url_path = urllib.parse.urlparse(str(zp.get('krnReportUrl') or '/rest/n/ug/encourage/task/report')).path
+        body = {
+            'taskId': zp.get('taskId'),
+            'subBizId': zp.get('subBizId', 0),
+            'reportCount': zp.get('reportCount', 1) or 1,
+        }
+        time.sleep(2.0)
+        sc, j = self.api('POST', url_path, json_body=body, sign_json_body=True,
+                         extra_headers={'KdsNsr': 'true'})
+        time.sleep(2.0)
+        after = self.get_coin_balance() if verify_balance else None
+        d = j.get('data') if isinstance(j.get('data'), dict) else {}
+        return {
+            'name': 'mallBrowse', 'ok': (sc == 200 and j.get('result') == 1),
+            'skipped': False, 'httpStatus': sc, 'result': j.get('result'),
+            'error_msg': j.get('error_msg'), 'reportPath': url_path,
+            'completedTimesChanged': d.get('completedTimesChanged'),
+            'beforeCoin': before, 'afterCoin': after,
+            'deltaCoin': (after - before) if isinstance(before, int) and isinstance(after, int) else None,
+        }
+
+    def extra_native_tasks(self):
+        """运行所有已验证的原生扩展任务（无需 Node、不发短信、不消耗金币本金）。"""
+        b0 = self.get_coin_balance()
+        r1 = self.push_signin_report(verify_balance=True)
+        time.sleep(2.0)
+        r2 = self.mall_browse_report(verify_balance=True)
+        b1 = self.get_coin_balance()
+        return {
+            'ok': bool(r1.get('ok') and r2.get('ok')),
+            'beforeCoin': b0, 'afterCoin': b1, 'deltaCoin': b1 - b0,
+            'tasks': [r1, r2],
+        }
+
     def status(self):
         acct = self.get_account_summary()
         tasks_data = self.get_tasks_data()
@@ -755,6 +942,9 @@ def build_parser():
     pw.add_argument('--extra-wait', type=float, default=2.0, help='每轮在 processDuration 基础上多加等待秒数（默认 2.0）')
     pw.add_argument('--no-claim', action='store_true', help='只上报观看时长，不上报后自动领取红包')
     sub.add_parser('claim-video', parents=[common], help='只领取当前已可领的视频红包节点')
+    sub.add_parser('native-extra', parents=[common], help='扩展原生任务：推送签到领金币 + 浏览金币商城（纯 Python 无需 Node）')
+    sub.add_parser('h5-extra', parents=[common], help='扩展 H5 任务：吃饭补贴 4 餐 + 睡觉/起床打卡奖励（需本机 node 生成 __NS_sig4）')
+    sub.add_parser('extra', parents=[common], help='依次执行 native-extra 与 h5-extra（h5-extra 在无 node 时自动跳过）')
     return p
 
 
@@ -778,6 +968,28 @@ def main():
                                            claim_after=not args.no_claim)
             elif cmd == 'claim-video':
                 out = c.claim_video_red_packets()
+            elif cmd == 'native-extra':
+                out = c.extra_native_tasks()
+            elif cmd in ('h5-extra', 'extra'):
+                native_res = None
+                if cmd == 'extra':
+                    native_res = c.extra_native_tasks()
+                    time.sleep(2.0)
+                if _HERE not in sys.path:
+                    sys.path.insert(0, _HERE)
+                try:
+                    import h5_extra_tasks
+                    h5_res = h5_extra_tasks.run_h5_extra(c)
+                except Exception as he:
+                    h5_res = {'ok': True, 'skipped': True, 'reason': 'h5_module_error', 'detail': str(c._redact(he))}
+                if cmd == 'h5-extra':
+                    out = h5_res
+                else:
+                    out = {
+                        'ok': bool(native_res.get('ok', True) and h5_res.get('ok', True)),
+                        'nativeExtra': native_res,
+                        'h5Extra': h5_res,
+                    }
             else:
                 raise EncourageApiError('unknown cmd: %s' % cmd)
             code = 0 if out.get('ok', True) else 1
