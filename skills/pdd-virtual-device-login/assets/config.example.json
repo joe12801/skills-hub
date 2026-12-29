@@ -1,0 +1,6 @@
+{
+  "secure_so": "~/.pdd-virtual-device/libpdd_secure.so",
+  "data_dir": "~/.pdd-virtual-device",
+  "client_ip": "",
+  "app_version": "8.35.0"
+}

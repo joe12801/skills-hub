@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 51,
+  "count": 52,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -580,6 +580,20 @@
         "scripts/start_cdp_chrome.sh",
         "scripts/pdd_accounts.py",
         "scripts/pdd_all.py"
+      ]
+    },
+    {
+      "name": "pdd-virtual-device-login",
+      "path": "skills/pdd-virtual-device-login",
+      "description": "纯 Python 自造拼多多 App 完整设备指纹（etag/pdd_id_v1/lat/api_uid/mobile_id + Unicorn 离线执行 libpdd_secure.so DeviceNative.info4 现算 anti-token），走 /api/sigerus/mobile/code/request 发码与 /api/sigerus/login_mobile 短信登录，拿到独立 access_token 后不连 ADB、不借 App 签名、不依赖抓包文件即可调用订单、物流、多多果园领水滴/浇水/助力任务。当用户说「用新指纹登录拼多多」「自己生成设备 ID 登录」「纯 Python 模拟拼多多登录」「不用手机做多多果园任务」「领水滴浇水」「自造设备包查订单」或需要脱离手机维持拼多多 App 登录态时使用。不适用：只查 H5 订单物流与取件码（优先用 pdd-logistics 技能，无需 SO）；需要过滑块/人脸识别等强实名风控时。",
+      "entry": "skills/pdd-virtual-device-login/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "assets/config.example.json",
+        "references/pitfalls.md",
+        "references/protocol.md",
+        "scripts/pdd_client.py",
+        "scripts/pdd_secure_emu.py"
       ]
     },
     {

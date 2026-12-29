@@ -1,0 +1,45 @@
+# 实测踩坑清单
+
+## Unicorn / SO
+
+1. **不要运行 `.init_array`**：`PDD_RUN_INIT` 会破坏 `.data` 静态种子，导致 `anti-token` 错误。
+2. **Unicorn 2.1.4 的 `UC_HOOK_CODE` 回调是 4 个参数**（`mu, user_data, addr, size`），不是旧版签名。
+3. **不要 hook GOT 槽當函数**：应 hook 导入符号对应的桩地址，`_stub_addr` 统一分配 `RET` 桩。
+4. **桩页必须写入 `RET`（`\xc0\x03\x5f\xd6`）**，否则 Unicorn 取指失败。
+5. **`memcpy/memset` 长度要钳制**：SO 偶尔传入异常长度，不钳制会打爆内存；`bytearray` 与 `bytes` 混用也要小心。
+6. **`Mint` 必须单例**：重复 `build()` 会让第二次 `anti-token=None`。
+7. **`JNI_OnLoad` 不能直接离线重放**，会 `abort`；`RegisterNatives` 入口才是关键。
+8. **Frida 17 无 Java bridge**：需依赖 `java_agent_runner.py` 或现场取 `JavaVM*`；非 root / jailed 环境无法直调。
+9. **`Luc2.*` 不是包名**：`Luc2/q0;` 是 Dalvik 描述符，对应 Java 类 `uc2.q0`。
+
+## 请求头与签名
+
+10. **UA 与 SO 指纹必须一致**：只换 `etag/lat` 不够，UA 不匹配会 `54011/54001`。
+11. **`x-p1` 移除即可**：当前登录与果园接口不要求；保留反而可能引入不一致。
+12. **响应可能是 gzip**（magic `\x1f\x8b`）：带 `accept-encoding: gzip` 时必须解压，否则 `json.loads` 报 `Expecting value`。
+13. **DNS 偶发抖动**：`request()` 固定 3 次重试，不要去掉。
+
+## 登录与风控
+
+14. **发码不必然需要 App 侧滑块**：纯 Python 新指纹直接 `sms-send` 可成功（`need_call=false`）；触发 `54001` 才与手机号/链路/UA 状态相关，换新 `etag` 或换号重试。
+15. **`VerifyAuthToken` 绑定 etag**：缓存的 token 跨设备无效；未通过滑块时不能放行。
+16. **`skip_risk_verify_check` 不可用**：返回 `403/110000`；真正滑块链是 `phantom/user_verify result:true` + `sigerus/mobile/code/request`。
+17. **验证码 6 位短时效**：`40006` 通常是过期而非格式错误；必须让用户现读现给，不要转述猜测。
+18. **借签模式会互踢 App**：早期复用 App 的 `anti-token/accesstoken/cookie/lat` 导致一边登录另一边掉线；自造设备包登录后与 App 登录态独立。
+19. **同号双端仍可能被顶**：若服务端按手机号限制单会话，用户在 App 端重登同号可能使 Python `access_token` 失效；`refresh` 返回 401/403/40003 即需重新登录。
+
+## 果园与订单
+
+20. **领水成功但 `result=null`**：`/api/manor/mission/complete/gain` 的奖励在 `gain_amount`/`reward_list`，原版只看 `result` 会误报"未领取"。
+21. **`/api/manor/common/water/gain` type=33 返回 `920002`**：「新版浇水 pk-领奖时无相关活动信息」，说明该号无此活动，非签名问题。
+22. **连续浇水必须沿 `tubetoken` 轮换链**：每次响应返回新 token，不更新下一次会失败；按 uid 落盘隔离。
+23. **定时领水每天 3 次**：`mission_type=36155` 的 `max_count=3`，间隔由 `scan_second` 控制；用完即 `result=false`。
+24. **多多买菜订单（`PO-` 开头）物流 403**：服务端拦截，网页/App 均无法直读提货码，别硬试。
+25. **订单要带 `type=all&pdduid=<uid>`**：用 `api-shb1.pinduoduo.com`，`api.pinduoduo.com/api/order/v4/list` 会 403/40003。
+
+## 抓包环境（仅逆向阶段）
+
+26. **Git Bash 路径转换**：`adb` 命令前加 `MSYS_NO_PATHCONV=1`。
+27. **手机息屏无业务流量**：抓包前保持屏幕常亮。
+28. **系统证书**：需把 mitmproxy CA 以系统证书（`c8750f0d.0`）安装，App 才信任 HTTPS。
+29. **透明代理来源 IP**：DNAT 后注意 NAT 来源地址，别误判为另一台设备。
