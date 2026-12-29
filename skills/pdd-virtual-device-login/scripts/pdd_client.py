@@ -495,6 +495,48 @@ def cmd_run(args):
           % ("成功" if claimed else "未领取", ok, args.times))
 
 
+def cmd_boost(args):
+    """领取 mission/recommend 推荐的隐藏水滴档位（如 37203，每次约 +20g）。"""
+    sess = load_session(args.uid)
+    uid = str(sess["uid"])
+    tk = get_tubetoken(uid) or ""
+    total = 0
+    seen = set()
+    for scene in (4, 5, 4, 5):
+        st, raw, _ = post("/api/manor-query/mission/recommend?pdduid={uid}",
+                          {"recommend_scene_type": scene, "tubetoken": tk},
+                          sess=sess, proxy=args.proxy)
+        if st != 200:
+            continue
+        try:
+            j = json.loads(raw)
+        except Exception:
+            continue
+        tk = j.get("tubetoken") or tk
+        mt = j.get("mission_type")
+        if not mt or mt in seen:
+            continue
+        seen.add(mt)
+        body = {"mission_type": mt, "gain_time": 1, "no_reward": False,
+                "store_to_water_bag": False, "extra_info_map": {},
+                "tubetoken": tk, "fun_pl": 8}
+        url = "%s/api/manor/mission/complete/gain?ts=%d&pdduid=%s" % (
+            API, int(time.time() * 1000), uid)
+        st2, raw2, _ = post(url, body, sess=sess, proxy=args.proxy)
+        if st2 == 200:
+            try:
+                g = json.loads(raw2)
+            except Exception:
+                continue
+            got = g.get("gain_amount") or 0
+            if got:
+                total += got
+                print("  boost 推荐档位 %s -> +%sg (余额 %sg)" % (mt, got, g.get("water_amount")))
+        time.sleep(1.0)
+    print("boost 完成：共领 +%sg" % total)
+    return total
+
+
 def cmd_status(args):
     sess = load_session(args.uid)
     st, raw, _ = post("/api/manor-query/assist/mission?pdduid={uid}",
@@ -571,7 +613,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["gen", "sms-send", "sms-verify", "refresh", "claim",
-                                    "water-gain", "water", "run", "status", "orders",
+                                    "boost", "water-gain", "water", "run", "status", "orders",
                                     "shipping", "call"])
     ap.add_argument("arg", nargs="*", help="sms-verify 的验证码 / shipping 的订单号 / call 的 URL")
     ap.add_argument("--mobile", help="手机号（sms-send / sms-verify 必填）")
@@ -610,6 +652,8 @@ def main():
         cmd_refresh(args)
     elif args.cmd == "claim":
         cmd_claim(args)
+    elif args.cmd == "boost":
+        cmd_boost(args)
     elif args.cmd == "water-gain":
         cmd_water_gain(args)
     elif args.cmd == "water":
