@@ -1,11 +1,11 @@
 ---
 name: pdd-virtual-device-login
-description: "纯 Python 自造拼多多 App 完整设备指纹（etag/pdd_id_v1/lat/api_uid/mobile_id + Unicorn 离线执行 libpdd_secure.so DeviceNative.info4 现算 anti-token），走 /api/sigerus/mobile/code/request 发码与 /api/sigerus/login_mobile 短信登录，拿到独立 access_token 后不连 ADB、不借 App 签名、不依赖抓包文件即可调用订单、物流、多多果园领水滴/浇水/助力任务；含新号 App 激活树苗 SOP 与 tree-check 激活判定。当用户说「用新指纹登录拼多多」「自己生成设备 ID 登录」「纯 Python 模拟拼多多登录」「不用手机做多多果园任务」「领水滴浇水」「自造设备包查订单」「激活新号/激活树苗」或需要脱离手机维持拼多多 App 登录态时使用。不适用：只查 H5 订单物流与取件码（优先用 pdd-logistics 技能，无需 SO）；需要过滑块/人脸识别等强实名风控时。"
+description: "纯 Python 自造拼多多 App 完整设备指纹（etag/pdd_id_v1/lat/api_uid/mobile_id + Unicorn 离线执行 libpdd_secure.so DeviceNative.info4 现算 anti-token），走 /api/sigerus/mobile/code/request 发码与 /api/sigerus/login_mobile 短信登录，拿到独立 access_token 后不连 ADB、不借 App 签名、不依赖抓包文件即可调用订单、物流、多多果园领水滴/浇水/助力任务；浇水已复现 App 真实参数可真实涨果树进度，含新号 App 激活树苗 SOP 与 tree-check 激活判定。当用户说「用新指纹登录拼多多」「自己生成设备 ID 登录」「纯 Python 模拟拼多多登录」「不用手机做多多果园任务」「领水滴浇水」「自造设备包查订单」「激活新号/激活树苗」或需要脱离手机维持拼多多 App 登录态时使用。不适用：只查 H5 订单物流与取件码（优先用 pdd-logistics 技能，无需 SO）；需要过滑块/人脸识别等强实名风控时。"
 display_name: 拼多多自造设备指纹模拟登录与果园任务
 description_zh: 纯 Python 自造完整设备包 + Unicorn 离线算 anti-token，短信登录拼多多后直接跑订单、物流、多多果园领水滴与浇水，并提供新号 App 激活树苗 SOP。
 description_en: Mint a full virtual Pinduoduo Android device fingerprint in pure Python, generate anti-token offline with Unicorn over libpdd_secure.so, log in via SMS, then run orders, logistics and Duoduo Orchard tasks; includes a one-time App tree-activation SOP.
 metadata:
-  version: 1.1.0
+  version: 1.2.0
   tags:
     - pinduoduo
     - device-fingerprint
@@ -128,8 +128,11 @@ python "$S" claim
 # 领取活动水滴（type=33 对应新版浇水 PK；若该号无活动会返回 920002）
 python "$S" water-gain 33
 
-# 浇水（默认每次 50g，tubetoken 沿轮换链自动接力）
+# 浇水（默认每次 50g，tubetoken 沿轮换链自动接力；已用 App 真实参数，会真实涨进度）
 python "$S" water 50 --times 3
+
+# 全链路复现 App 点水壶（前置活动申请 + water/cost + 后置活动 + manor/report 埋点）
+python "$S" app-water 30
 
 # 领取推荐隐藏水滴档位（如 37203，+20g/次，有冷却）
 python "$S" boost
@@ -143,6 +146,20 @@ python "$S" status
 
 **领水判定坑**：`mission/complete/gain` 成功时 `result` 为 `null`，真实奖励在 `gain_amount` / `reward_list` 中；脚本已同时检查这几个字段，不要只看 `result`。
 **定时水滴限量**：`mission_type=36155` 每天只有 3 次，用完后别靠高频 cron 空转浇水；配合 `--min-water` 与 `boost` 维持水量。
+
+### 3.1 浇水为什么必须复现 App 真实参数（2026-12-30 实测突破）
+
+早期版本用 `atw=true`、`last_stay_time=12`、`cost_water_from=33`、`merge_cost` 缺失、`cost_water_competition_in_scene_icon=true`，HTTP 200 且扣水，但 `merge_cost_water_result_vo.incrProgress` 恒为 `'0'`，果树进度不动。抓 App 真实点击后确认必须带：
+
+```json
+{"atw": false, "last_stay_time": 60~130, "merge_cost": true,
+ "no_activity_popup": true, "cost_water_competition_in_scene_icon": false}
+```
+且**不要带 `cost_water_from`**。实测同一账号（uid `5943053116516`）改用这套参数后：`incrProgress='0.8'`、`level_own_amount` 151→159→167→183→199，纯 Python 浇水真实涨进度，cron 每 2 小时升级生效。
+
+判据以 `merge_cost_water_result_vo.incrProgress` 和 `product.level_own_amount` / `nutrient` / `saved_water` 为准；不同账号果园模板 `product.type` 不同（如 `type=1` 的账号 `level_own_amount` 固定 1900/2000、`incrProgress=0`，`type=7` 可正常增长），遇 `incrProgress=0` 先换账号或核对前端弹窗状态，不要盲目加频。
+
+App 点水壶完整链（见 `app-water`）：前置 `common/apply/activity(201632)` → `manor/water/cost` → 后置 `apply/activity(201811/201082)` → `manor/report`（`scene=26 actionName=watering_success` 等）。
 
 ## 4. 订单与物流
 
@@ -183,7 +200,7 @@ python "$S" call "https://api.pinduoduo.com/api/manor/mission/list?pdduid=<uid>"
 
 | 文件 | 说明 |
 |---|---|
-| `scripts/pdd_client.py` | 唯一命令行入口：`gen` / `sms-send` / `sms-verify` / `refresh` / `claim` / `boost` / `water-gain` / `water` / `run` / `tree-check` / `status` / `orders` / `shipping` / `call` |
+| `scripts/pdd_client.py` | 唯一命令行入口：`gen` / `sms-send` / `sms-verify` / `refresh` / `claim` / `boost` / `water-gain` / `water` / `run` / `app-water` / `tree-check` / `status` / `orders` / `shipping` / `call` |
 | `scripts/pdd_secure_emu.py` | Unicorn ARM64 加载器 + libc/JNIEnv 桩 + `Mint.info4/info3` |
 | `references/protocol.md` | SO 逆向符号与地址、RC4 指纹算法、接口清单、风控链路 |
 | `references/pitfalls.md` | 实测踩坑清单与错误码对照 |

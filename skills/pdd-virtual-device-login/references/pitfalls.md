@@ -48,4 +48,7 @@
 
 30. **未激活树苗时浇水白扣水**：新号未在 App 进过多多果园，`/api/manor/water/cost` 仍 HTTP 200 并扣减 `water_amount`，但 `product.level_own_amount=0`、进度 `0/2000` 不记入树。用 `tree-check 10` 判定；确认已激活（Lv>0 或进度>0）后再上 cron。
 31. **激活是一次性的，但会话不是**：每个号各自完成「独立设备包 + 短信登录 → App 登录进果园领树苗 → 原 etag 重新发码恢复 Python 会话 → 同步远端」，不能复用别的号会话。App 登录会顶掉 Python token（`mission/list` 424/40001）；此外果园侧存在「一台设备一天只能登录一个账号」的限制，多号激活要分设备或隔日。
-32. **纯 Python 不涨果树进度**：即使已激活，`water/cost` 的 `incrProgress` 常为 0，`level_own_amount` 不动；60g/100g 浏览任务直接调 `mission/complete/gain` 返回 `10016 前端不允许完成的任务`。要快速升级仍须 App 真实点击，脚本负责维持水量与自动领水。
+32. **浇水参数不对会只扣水不涨进度（已解决）**：早期 Python 用 `atw=true`、`last_stay_time=12`、`cost_water_from=33`、`cost_water_competition_in_scene_icon=true`，HTTP 200 且扣水但 `incrProgress='0'`。App 真实参数必须是 `atw=false`、`last_stay_time=60~130`、`merge_cost=true`、`no_activity_popup=true`、`cost_water_competition_in_scene_icon=false`，且去掉 `cost_water_from`；实测 `incrProgress='0.8'`，进度随浇水真实增长。注意 `incrProgress='0'` 本身不代表没涨，要看 `product.level_own_amount`/`nutrient`/`saved_water` 的变化。
+33. **不同账号果园模板不同**：`product.type` 有 `1`、`7`、`10110` 等；`type=1` 的号（如 uid 3946294907）`level_own_amount` 固定 1900/2000、`incrProgress=0`，而 `type=7` 的号（如 uid 5943053116516）正常增长。遇到不涨进度的号，先切换确认可涨的号跑 cron，别盲目加频。
+34. **同手机号 App 与 Python 未必互踢**：实测 MI 5s Plus App 登录 132****1607 对应 `pdduid=3895090112125`，而 Python 自造设备包同手机号登录 uid=`5943053116516`，两个 uid 并存且业务接口均 200；只有 `mission/list` 返回 `424/40001` 才需要重新发码恢复。
+35. **mitmproxy 12 启动入口变了**：`python -m mitmproxy.tools.dump` 静默退出，需用 `python -c "from mitmproxy.tools.main import mitmdump; mitmdump()" --listen-host ... --listen-port 8888 -s pdd_recorder.py`；抓完务必删除手机 UID 10157 的两条 DNAT 规则，否则 App 会一直「网络不太顺畅」。

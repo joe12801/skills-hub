@@ -427,12 +427,14 @@ def cmd_water(args):
     ok = 0
     for i in range(args.times):
         body = {
-            "screen_token": "", "atw": True, "location_auth": True,
-            "last_stay_time": 12, "can_trigger_random_mission": False,
+            "screen_token": "", "atw": False, "location_auth": True,
+            "last_stay_time": random.randint(60, 130),
+            "can_trigger_random_mission": False,
             "product_scene": 0, "minor": False, "mission_type": 0,
-            "cost_water_from": 33, "cost_water_amount": int(args.amount),
-            "fun_id": "app_home", "lower_end_device": True,
-            "cost_water_competition_in_scene_icon": True, "is_small_screen": True,
+            "cost_water_amount": int(args.amount), "merge_cost": True,
+            "no_activity_popup": True, "fun_id": "app_home",
+            "lower_end_device": True, "cost_water_competition_in_scene_icon": False,
+            "is_small_screen": True,
         }
         st, raw, _ = post(url, body, sess=sess, proxy=args.proxy)
         print("浇水 #%d (%sg) -> %s" % (i + 1, args.amount, st))
@@ -442,11 +444,12 @@ def cmd_water(args):
                 print("  业务失败: %s %s" % (j.get("error_code"), j.get("error_msg")))
                 break
             prod = j.get("product") or {}
-            print("  余额 %sg | 果树 Lv%s | 本级进度 %s/%s | 浇水 %sg" % (
+            mc = j.get("merge_cost_water_result_vo") or {}
+            print("  余额 %sg | 果树 Lv%s | 本级进度 %s/%s | 累计 %sg | incrProgress=%s" % (
                 j.get("now_water_amount"), prod.get("level"),
                 prod.get("level_own_amount", prod.get("nutrient")),
-                prod.get("level_amount"),
-                prod.get("level_own_amount", prod.get("saved_water"))))
+                prod.get("level_amount"), prod.get("saved_water"),
+                mc.get("incrProgress")))
             if args.raw:
                 print(raw)
             ok += 1
@@ -536,6 +539,92 @@ def cmd_boost(args):
         time.sleep(1.0)
     print("boost 完成：共领 +%sg" % total)
     return total
+
+
+def cmd_app_water(args):
+    """按 App 点水壶的完整时序纯 Python 复现：前置活动申请 + water/cost + 后置活动 + report 埋点。"""
+    import calendar
+    sess = load_session(args.uid)
+    uid = str(sess["uid"])
+    amount = int(args.arg[0]) if args.arg else int(args.amount)
+
+    body = dict(MISSION_LIST_BODY)
+    body["tubetoken"] = ""
+    st, raw, _ = post("/api/manor/mission/list?pdduid={uid}", body, sess=sess, proxy=args.proxy)
+    if st != 200:
+        print("mission/list -> %s %s" % (st, raw[:300]))
+        return
+    print("起始水量=%sg" % json.loads(raw).get("water_amount"))
+
+    # 1) 前置浇水活动申请（App 点水壶前必发）
+    st1, raw1, _ = post("/api/manor/common/apply/activity?pdduid={uid}",
+                        {"type": 201632, "params": {"apply_type": 0, "cost_water_amount": amount},
+                         "fun_id": "app_home"}, sess=sess, proxy=args.proxy)
+    print("apply/activity 201632 -> %s %s" % (st1, raw1[:200] if st1 != 200 else ""))
+
+    # 2) 主浇水请求：与 App 抓包一致的完整参数
+    wbody = {
+        "screen_token": "", "atw": False, "location_auth": True,
+        "last_stay_time": random.randint(60, 130),
+        "can_trigger_random_mission": False,
+        "product_scene": 0, "minor": False, "mission_type": 0,
+        "cost_water_amount": amount, "merge_cost": True,
+        "no_activity_popup": True, "fun_id": "app_home",
+        "lower_end_device": True, "cost_water_competition_in_scene_icon": False,
+        "is_small_screen": True,
+    }
+    st2, raw2, _ = post("%s/api/manor/water/cost?pdduid=%s" % (API, uid),
+                        wbody, sess=sess, proxy=args.proxy)
+    print("water/cost -> %s" % st2)
+    own = None
+    if st2 == 200:
+        cj = json.loads(raw2)
+        if args.raw:
+            print("  RAW:", raw2[:1200])
+        prod = cj.get("product") or {}
+        own = prod.get("level_own_amount", prod.get("nutrient"))
+        mc = cj.get("merge_cost_water_result_vo") or {}
+        print("  余额 %sg | 果树 Lv%s | 本级进度 %s/%s | 累计 %sg/%sg | incrProgress=%s"
+              % (cj.get("now_water_amount"), prod.get("level"), own,
+                 prod.get("level_amount"), prod.get("saved_water"),
+                 prod.get("nutrient"), mc.get("incrProgress")))
+        if args.raw:
+            print(raw2)
+    else:
+        print("  %s" % raw2[:300])
+        return
+
+    # 3) 后置活动申请
+    for typ, params in [(201811, {"ui_id": 7, "type": 2}), (201082, None)]:
+        pb = {"type": typ, "fun_id": "app_home"}
+        if params:
+            pb["params"] = params
+        stx, _, _ = post("/api/manor/common/apply/activity?pdduid={uid}",
+                         pb, sess=sess, proxy=args.proxy)
+        print("apply/activity %s -> %s" % (typ, stx))
+        time.sleep(0.2)
+
+    # 4) App 埋点上报（浇水成功事件 + 弹窗曝光）
+    now_s = int(time.time())
+    now_ms = int(time.time() * 1000)
+    post("/api/manor/report?pdduid={uid}",
+         {"scene": 6, "params": {"iconInfos": [{"iconType": "banner", "iconName": "pkWateringBanner"}]},
+          "timestamp": now_s, "timestamp_ms": now_ms}, sess=sess, proxy=args.proxy)
+    batch = [
+        {"scene": 37, "params": {"url": "https://video3.pddpic.com/upload/garden/water_splash.m4a"},
+         "timestamp": now_s, "timestamp_ms": now_ms - 300},
+        {"scene": 26, "params": {"actionName": "watering_success",
+                                 "ext": json.dumps({"popupList": [955], "waterAmount": amount},
+                                                   separators=(",", ":"))},
+         "timestamp": now_s, "timestamp_ms": now_ms - 100},
+        {"scene": 3, "params": {"popupKind": "water_popup", "id": 955,
+                                "frontUniqueId": "ddgy_pkTriggerCarRacePopup_%s_wpt_955" % uid,
+                                "costWaterTimes": 0, "atw": False},
+         "timestamp": now_s + 1, "timestamp_ms": now_ms + 900},
+    ]
+    str_, _, _ = post("/api/manor/report?pdduid={uid}", {"batch_params": batch},
+                      sess=sess, proxy=args.proxy)
+    print("manor/report 埋点 -> %s | 本级进度=%s" % (str_, own))
 
 
 def cmd_tree_check(args):
@@ -655,7 +744,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["gen", "sms-send", "sms-verify", "refresh", "claim",
-                                    "boost", "water-gain", "water", "run", "tree-check",
+                                    "boost", "water-gain", "water", "run", "app-water", "tree-check",
                                     "status", "orders", "shipping", "call"])
     ap.add_argument("arg", nargs="*", help="sms-verify 的验证码 / shipping 的订单号 / call 的 URL")
     ap.add_argument("--mobile", help="手机号（sms-send / sms-verify 必填）")
@@ -702,6 +791,8 @@ def main():
         cmd_water(args)
     elif args.cmd == "run":
         cmd_run(args)
+    elif args.cmd == "app-water":
+        cmd_app_water(args)
     elif args.cmd == "tree-check":
         cmd_tree_check(args)
     elif args.cmd == "status":
