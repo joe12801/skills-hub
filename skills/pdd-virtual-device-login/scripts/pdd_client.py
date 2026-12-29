@@ -461,12 +461,31 @@ def cmd_run(args):
     cmd_refresh(args)
     st, raw = cmd_claim(args)
     tk = None
+    cur_water = None
     if st == 200:
         try:
-            tk = json.loads(raw).get("tubetoken")
+            cj = json.loads(raw)
+            tk = cj.get("tubetoken")
+            cur_water = cj.get("water_amount")
         except Exception:
             pass
-    ok = cmd_water(args)
+    if cur_water is None:
+        sess = load_session(args.uid)
+        body = dict(MISSION_LIST_BODY)
+        body["tubetoken"] = ""
+        try:
+            st2, raw2, _ = post("/api/manor/mission/list?pdduid={uid}", body,
+                                sess=sess, proxy=args.proxy)
+            if st2 == 200:
+                cur_water = json.loads(raw2).get("water_amount")
+        except Exception:
+            pass
+    min_water = int(getattr(args, "min_water", 0) or 0)
+    if min_water > 0 and (cur_water is None or cur_water <= min_water):
+        print("跳过浇水：当前水量 %sg <= 保留阈值 %sg" % (cur_water, min_water))
+        ok = 0
+    else:
+        ok = cmd_water(args)
     try:
         cj = json.loads(raw)
         claimed = bool(cj.get("result") or cj.get("gain_amount") or cj.get("reward_list"))
@@ -559,6 +578,7 @@ def main():
     ap.add_argument("--force", action="store_true", help="gen 强制重新生成设备包")
     ap.add_argument("--uid", help="指定账号 uid（默认取最新会话）")
     ap.add_argument("--amount", default="50", help="每次浇水量 g（默认 50）")
+    ap.add_argument("--min-water", type=int, default=0, help="run 模式水量保留阈值，低于等于则跳过浇水（默认 0 不保护）")
     ap.add_argument("--times", type=int, default=1, help="连续浇水次数（默认 1）")
     ap.add_argument("--interval", type=float, default=1.5, help="连续浇水间隔秒")
     ap.add_argument("--type", default="33", help="water-gain 的 type（默认 33）")
