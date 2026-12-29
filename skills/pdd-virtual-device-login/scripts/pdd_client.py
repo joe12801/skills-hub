@@ -568,6 +568,13 @@ def main():
     ap.add_argument("--out", help="orders 保存 JSON 的路径")
     args = ap.parse_args()
 
+    if args.cmd in ("water", "run") and args.arg:
+        try:
+            int(args.arg[0])
+            args.amount = args.arg[0]
+        except ValueError:
+            pass
+
     if args.cmd == "gen":
         cmd_gen(args)
     elif args.cmd == "sms-send":
