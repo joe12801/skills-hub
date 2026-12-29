@@ -133,6 +133,12 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | [`pdd-logistics`](skills/pdd-logistics) | 拼多多手机 H5 订单物流与取件码：在虚拟桌面/真实有头 Chrome 里用手机号+短信验证码登录一次（H5 无扫码登录）→ CDP 导出 Cookie（`PDDAccessToken`）→ 纯 HTTP 请求服务端渲染的 `orders.html` 与 `goods_express.html` 并解析 `window.rawData`，**1.7 秒**拿完订单列表、快递公司、单号、轨迹与取件码（`store.cabinetData.code`，`traces[].pc` 同值）；物品名自动取简称 `shortName`（去掉开头营销词后取前 8 个字，含英文按整词，如「谷歌 Chromecast」「OPPO VOOC闪充充电器」）。`pdd_check.py` 一条命令完成重导 Cookie → 体检 → 过期时在窗口弹出手机登录页等用户登录 → 提取（默认 `--refresh --wait 900`）；支持 Windows 虚拟桌面（`start_cdp_chrome.bat`）与 Linux VNC/Xvfb 服务器（`start_cdp_chrome.sh`，已在 ARM Debian 12 + Xvfb 实测通过：全新 profile 自动切中国大陆 +86、真实点击展开表单，经「安全验证选收货人/地址」登录成功后提取 1.86s）。**多账号**：登录态是单个 `PDDAccessToken`，同 profile 只能登一个号，所以每账号独立环境——`PDD_ACCOUNT=<name>`（或 `--account <name>`）自动派生数据目录 `~/.pdd-logistics/accounts/<name>/`、独立 profile 与 CDP 端口（default 9444，新号 9445 起写入 `accounts.json` 固定，Linux 窗口横向并排）；`pdd_accounts.py list` 看账号状态，`pdd_all.py` 顺序批量提取并汇总 `~/.pdd-logistics/all_accounts.md`（实测两账号 default+b 共 6.7s，其中 b 账号 10 单 9 个取件码）。含实测坑：H5 无扫码入口、bash 起有头 Chrome 1 秒退出、命令行 `--user-agent` 含空格被拆成多个网址、9222 被用户 Chrome 占用、`local-network-access` 权限弹窗挡表单（原生 UI 需点一次 Block）、海外 IP 默认地区为当地需切中国大陆 +86、`el.click()` 点「手机登录」不生效需真实鼠标点击、协议要勾 `i.agreement-icon`、新设备会进 `psnl_verification.html` 安全验证、`Storage.getCookies` 只在 browser 级 CDP 会话可用、多多买菜（`PO-` 单）详情被服务端拦（活动太火爆，纯 HTTP 同样拿不到，提货码只能 App 看）。 |
 | [`pdd-virtual-device-login`](skills/pdd-virtual-device-login) | 纯 Python 自造拼多多 App 完整设备指纹（etag/pdd_id_v1/lat/api_uid/mobile_id + Unicorn 离线执行 `libpdd_secure.so DeviceNative.info4` 现算 `anti-token`），走 `/api/sigerus/mobile/code/request` 发码与 `/api/sigerus/login_mobile` 短信登录，拿到独立 `access_token` 后不连 ADB、不借 App 签名、不依赖抓包文件即可调用订单、物流、多多果园领水滴/浇水/助力任务；含 RC4 指纹算法、SO 符号地址、`tubetoken` 轮换链、`54001/40006/920002/40003` 排障与完整踩坑清单。 |
 
+### 移动抓包与协议逆向
+
+| 技能 | 说明 |
+|---|---|
+| [`android-hotspot-capture`](skills/android-hotspot-capture) | Windows 开移动热点抓安卓 App 包与协议逆向全流程：自动安装/修复 Wireshark、Npcap、VC++ 1603（用 vs/18 的 14.52 版）与 pktmon 免安装备选；按 `InterfaceGuid` 匹配热点虚拟网卡（避开 `InterfaceIndex` ≠ `tshark -D` 序号与中文接口名坑）；无线调试配对、APK/split 提取与安装注意；Root 机自动对齐版本部署 frida-server（回环监听 + adb 自动分配本地转发端口），用 Frida 17 keylog 不装 CA 解密 HTTPS（兼容 Frida 17 无 `getGlobalExportByName` / 多进程自动重挂 / 默认 detach 保活 App）；`--keylog` 抓包与密钥同步启停并自动解密出域名排行与 HTTP/1.1+HTTP/2 摘要；自带 native socket 追踪、Frida 17 Java bridge esbuild 自动打包运行器、Cipher/Mac/MessageDigest 加解密 hook 与 RPC 主动调用、androguard DEX 检索工具，附全套踩坑手册、JNI 索引与登录链/签名/设备指纹逆向方法论。 |
+
 ### 邮箱
 
 | 技能 | 说明 |

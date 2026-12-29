@@ -689,6 +689,27 @@
         "scripts/ne_wzp_client.py",
         "scripts/wzp.res"
       ]
+    },
+    {
+      "name": "android-hotspot-capture",
+      "path": "skills/android-hotspot-capture",
+      "description": "Windows 开移动热点抓安卓手机 App 流量与协议逆向全流程：安装/修复 Wireshark、Npcap、VC++ Redist（1603）与 pktmon 免安装抓包，定位热点虚拟网卡（区分 Windows InterfaceIndex 与 tshark 序号），无线调试 adb pair/connect、APK/split APK 提取与多包安装，Root 机部署匹配版本 frida-server 并用 Frida 17 TLS keylog（SSL_CTX_set_keylog_callback）不装 CA 解密 HTTPS，非 Root 代理 CA 边界，原生 socket 追踪非标准协议，Frida 17 Java bridge 编译与 Cipher/Mac/MessageDigest 加解密 hook、RPC 主动调用加密函数，androguard 检索 DEX 定位签名/加密算法。当用户说「开热点抓包」「抓手机 App 的包」「安装抓包软件/Wireshark/Npcap」「热点抓包没流量/解不开 HTTPS」「keylog 抓密钥」「分析 App 接口/签名/sign/加密算法」「Frida hook Java/native 加密」「提取手机 APK 逆向协议」「还原私有 TCP 协议」时使用。不用于入侵他人设备或抓取未授权账号流量。",
+      "entry": "skills/android-hotspot-capture/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "references/frida17_java_and_native.md",
+        "references/protocol_reverse_flow.md",
+        "references/troubleshooting.md",
+        "scripts/dex_search.py",
+        "scripts/dump_streams.py",
+        "scripts/frida_server_ctl.py",
+        "scripts/hotspot_capture.py",
+        "scripts/java_agent_runner.py",
+        "scripts/java_crypto_agent.js",
+        "scripts/keylog.js",
+        "scripts/sock_trace.py",
+        "scripts/tls_keylog.py"
+      ]
     }
   ]
 }
