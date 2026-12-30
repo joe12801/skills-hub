@@ -25,12 +25,14 @@
   claim-video    只领取当前已可领的视频红包节点
 """
 import argparse
+import base64
 import contextlib
 import hashlib
 import io
 import json
 import os
 import random
+import re
 import sys
 import time
 import urllib.parse
@@ -810,17 +812,523 @@ class KuaishouEncourageClient(NebulaApiClient):
             'deltaCoin': (after - before) if isinstance(before, int) and isinstance(after, int) else None,
         }
 
-    def extra_native_tasks(self):
-        """运行所有已验证的原生扩展任务（无需 Node、不发短信、不消耗金币本金）。"""
-        b0 = self.get_coin_balance()
-        r1 = self.push_signin_report(verify_balance=True)
+    # ---------------- v1.3.0 新增已验证原生任务（直播阶段 / taskCenter / Kepler / 纯回执） ----------------
+
+    # (外层 taskId, 期望 eventId) 白名单：仅发任务中心回执，绝不调用评论/收藏社区接口
+    RECEIPT_TASK_WHITELIST = {
+        20040: 'collection_photo',
+        20039: 'comment_photo',
+    }
+
+    @staticmethod
+    def _b64_json(s):
+        if not isinstance(s, str) or not s:
+            return {}
+        try:
+            v = json.loads(base64.urlsafe_b64decode(s + '=' * (-len(s) % 4)).decode('utf-8'))
+            return v if isinstance(v, dict) else {}
+        except Exception:
+            return {}
+
+    def _get_widget_params(self, task):
+        """从 jumpLink query.widgetParams（base64 JSON）或 extParams 中提取挂件参数（绝不原样输出）。"""
+        t = task or {}
+        jl = t.get('jumpLink') or ''
+        if isinstance(jl, str) and 'widgetParams' in jl:
+            try:
+                qs = urllib.parse.parse_qs(urllib.parse.urlsplit(jl).query)
+                wp = self._b64_json((qs.get('widgetParams') or [''])[0])
+                if wp:
+                    return wp
+            except Exception:
+                pass
+        ext = self._parse_ext_params(t)
+        for cand in (
+            ext.get('widgetParams'),
+            (ext.get('bridgeParams') or {}).get('widgetParam') if isinstance(ext.get('bridgeParams'), dict) else None,
+        ):
+            if isinstance(cand, dict) and cand:
+                return cand
+            if isinstance(cand, str) and cand:
+                try:
+                    v = json.loads(cand)
+                    if isinstance(v, dict) and v:
+                        return v
+                except Exception:
+                    pass
+                wp = self._b64_json(cand)
+                if wp:
+                    return wp
+        return {}
+
+    def _get_inner_kepler_task_id(self, task):
+        """从实时 jumpLink query.taskId 或 widgetParams.taskId 动态提取内层 Kepler taskId。"""
+        jl = (task or {}).get('jumpLink') or ''
+        if isinstance(jl, str) and jl:
+            try:
+                qs = urllib.parse.parse_qs(urllib.parse.urlsplit(jl).query)
+                raw = (qs.get('taskId') or [None])[0]
+                if raw and str(raw).isdigit():
+                    return int(raw)
+            except Exception:
+                pass
+        wp = self._get_widget_params(task)
+        inner = wp.get('taskId')
+        if isinstance(inner, int) and inner > 0:
+            return inner
+        if isinstance(inner, str) and inner.isdigit():
+            return int(inner)
+        return None
+
+    def _find_task_by_outer_id(self, tasks_data, outer_task_id):
+        target = _to_task_id(outer_task_id)
+        for t in self._iter_daily_tasks(tasks_data):
+            if _to_task_id(t.get('taskId')) == target:
+                return t
+        found = self._find_tasks_matching(tasks_data, lambda x: _to_task_id(x.get('taskId')) == target)
+        return found[0] if found else None
+
+    def _extra_state_path(self):
+        custom = os.environ.get('KS_EXTRA_STATE_FILE')
+        if custom:
+            return os.path.abspath(custom)
+        base = os.path.dirname(os.path.abspath(self.data_dir))
+        return os.path.join(base, 'logs', 'daily_extra_state.json')
+
+    @staticmethod
+    def _beijing_date_str():
+        return time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600))
+
+    def _load_daily_extra_state(self):
+        today = self._beijing_date_str()
+        st = {}
+        p = self._extra_state_path()
+        try:
+            if os.path.isfile(p):
+                with open(p, encoding='utf-8') as f:
+                    st = json.load(f) or {}
+        except Exception:
+            st = {}
+        if not isinstance(st, dict) or st.get('date') != today or not isinstance(st.get('tasks'), dict):
+            st = {'date': today, 'tasks': {}}
+        return st
+
+    def _save_daily_extra_state(self, st):
+        """原子写入当日幂等状态（只存次数/结果/金币变化，绝不写 taskToken/reportKey）。"""
+        p = self._extra_state_path()
+        try:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            tmp = p + '.tmp.%d' % os.getpid()
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump(st, f, ensure_ascii=False, indent=2)
+            try:
+                os.chmod(tmp, 0o600)
+            except OSError:
+                pass
+            os.replace(tmp, p)
+        except OSError:
+            pass
+
+    @staticmethod
+    def _prize_count_from_resp(j):
+        if not isinstance(j, dict):
+            return None
+        infos = j.get('prizeInfos')
+        if isinstance(infos, list):
+            cnts = [int(x['count']) for x in infos if isinstance(x, dict) and isinstance(x.get('count'), (int, float))]
+            if cnts:
+                return sum(cnts)
+        rewards = j.get('rewardResult')
+        if isinstance(rewards, list):
+            amts = [int(x['amount']) for x in rewards if isinstance(x, dict) and isinstance(x.get('amount'), (int, float))]
+            if amts:
+                return sum(amts)
+        return None
+
+    def live_stage_report(self, outer_task_id, max_stages=5, verify_balance=True):
+        """直播多阶段挂件上报（61199 / 61244，实测各 2292 金币/天 = 528*3 + 708）。
+
+        每轮先从 get_tasks_data() 实时读取最新 widgetParams（服务端会自动轮换 reportKey 与累计 targetProgress），
+        向 widgetParams.uri（默认 /rest/n/ug/encourage/task/widget/report）发 form：reportKey, taskToken, eventValue=targetProgress。
+        仅当 result==1 且（reportKey 变化 / targetProgress 增大 / 外层 TASK_COMPLETED）时才继续下一阶段，否则立即停。
+        单次运行最多 max_stages 个阶段，绝不循环挂机伪造长计时。
+        """
+        name = 'liveStage%s' % outer_task_id
+        b0 = self.get_coin_balance() if verify_balance else None
+        steps = []
+        prev_rk = None
+        prev_target = None
+        ok = True
+        stopped_reason = None
+
+        for idx in range(max(1, min(int(max_stages), 5))):
+            try:
+                td = self.get_tasks_data()
+            except Exception as e:
+                ok = False
+                stopped_reason = 'tasks_fetch_error: ' + self._redact(str(e))[:120]
+                break
+            t = self._find_task_by_outer_id(td, outer_task_id)
+            if not t:
+                stopped_reason = 'task_not_in_list'
+                break
+            st = t.get('taskStatus')
+            if st == 'TASK_COMPLETED':
+                stopped_reason = 'task_already_completed' if idx == 0 else 'all_stages_completed'
+                break
+
+            wp = self._get_widget_params(t)
+            rk = wp.get('reportKey')
+            tk = wp.get('taskToken')
+            target = wp.get('targetProgress')
+            if not rk or not tk or not target:
+                stopped_reason = 'missing_reportKey_or_targetProgress' if idx == 0 else 'no_more_stage_params'
+                break
+            if prev_rk is not None and rk == prev_rk and target == prev_target:
+                stopped_reason = 'stage_key_unchanged'
+                break
+
+            uri_path = urllib.parse.urlparse(str(wp.get('uri') or '/rest/n/ug/encourage/task/widget/report')).path
+            if not uri_path.startswith('/rest/'):
+                uri_path = '/rest/n/ug/encourage/task/widget/report'
+
+            time.sleep(1.5 if idx == 0 else 3.0)
+            sc, resp = self.api('POST', uri_path, form={
+                'reportKey': rk, 'taskToken': tk, 'eventValue': int(target),
+            })
+            r_ok = isinstance(resp, dict) and resp.get('result') == 1
+            time.sleep(4.5)
+            b_now = self.get_coin_balance() if verify_balance else None
+            try:
+                td_after = self.get_tasks_data()
+                t_after = self._find_task_by_outer_id(td_after, outer_task_id)
+            except Exception:
+                t_after = None
+            wp_after = self._get_widget_params(t_after) if t_after else {}
+            st_after = (t_after or {}).get('taskStatus') if t_after else 'TASK_DISAPPEARED'
+
+            advanced = (
+                (bool(wp_after.get('reportKey')) and wp_after.get('reportKey') != rk)
+                or ((wp_after.get('targetProgress') or 0) > int(target))
+                or (st_after == 'TASK_COMPLETED')
+                or (t_after is None and r_ok)
+            )
+            steps.append({
+                'step': idx + 1, 'sentEventValue': int(target), 'httpStatus': sc,
+                'result': resp.get('result') if isinstance(resp, dict) else None,
+                'taskCompleted': resp.get('taskCompleted') if isinstance(resp, dict) else None,
+                'nextTargetProgress': wp_after.get('targetProgress') if t_after else None,
+                'outerStatusAfter': st_after, 'coinAfter': b_now,
+                'stageDeltaCoin': (b_now - b0) if isinstance(b0, int) and isinstance(b_now, int) else None,
+            })
+            prev_rk, prev_target = rk, target
+
+            if not r_ok:
+                ok = False
+                stopped_reason = 'report_result_not_1'
+                break
+            if not advanced:
+                stopped_reason = 'stage_not_advanced_stop'
+                break
+        else:
+            stopped_reason = 'max_stages_reached'
+
+        b1 = self.get_coin_balance() if verify_balance else None
+        if stopped_reason == 'task_already_completed' and not steps:
+            return {
+                'name': name, 'outerTaskId': outer_task_id, 'ok': True, 'skipped': True,
+                'reason': stopped_reason, 'stagesReported': 0,
+                'beforeCoin': b0, 'afterCoin': b1,
+                'deltaCoin': (b1 - b0) if isinstance(b0, int) and isinstance(b1, int) else 0,
+            }
+        return {
+            'name': name, 'outerTaskId': outer_task_id, 'ok': bool(ok), 'skipped': False,
+            'reason': stopped_reason, 'stagesReported': len(steps),
+            'taskCompleted': bool(steps and steps[-1].get('outerStatusAfter') == 'TASK_COMPLETED'),
+            'steps': steps, 'beforeCoin': b0, 'afterCoin': b1,
+            'deltaCoin': (b1 - b0) if isinstance(b0, int) and isinstance(b1, int) else None,
+        }
+
+    def taskcenter_once_report(self, outer_task_id, verify_balance=True, state=None):
+        """任务中心挂件单次 form 上报（/rest/n/taskCenter/task/report）。
+
+        白名单任务：60546（同城 10 秒）、252（短剧浏览页）、60221（看直播 90 秒）。
+        token 必须取 widgetParams.taskToken（60221 在 extParams.bridgeParams.widgetParam 内），
+        eventId 取 widgetParams.typeId，eventValue 取官方 checkValue。
+        重要幂等约束：60221 等任务领奖后外层 taskStatus 仍可能显示 COMPLETING_TASK，
+        因此必须依赖当日状态文件保证每个任务每天最多发 1 次写请求（失败也不换参重试）。
+        """
+        allowed_defaults = {60546: 10, 252: 300, 60221: 90}
+        name = 'taskCenter%s' % outer_task_id
+        if outer_task_id not in allowed_defaults:
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'not_in_taskcenter_whitelist'}
+
+        own_state = state is None
+        if own_state:
+            state = self._load_daily_extra_state()
+        skey = 'taskcenter_%s' % outer_task_id
+        rec = state['tasks'].get(skey) or {}
+
+        b0 = self.get_coin_balance() if verify_balance else None
+        if int(rec.get('attempts') or 0) >= 1:
+            return {
+                'name': name, 'outerTaskId': outer_task_id, 'ok': True, 'skipped': True,
+                'reason': 'already_attempted_today', 'lastResult': rec.get('result'),
+                'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0,
+            }
+
+        try:
+            td = self.get_tasks_data()
+        except Exception as e:
+            return {'name': name, 'ok': False, 'skipped': False, 'reason': 'tasks_fetch_error',
+                    'error': self._redact(str(e))[:150]}
+        t = self._find_task_by_outer_id(td, outer_task_id)
+        if not t:
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'task_not_in_list',
+                    'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0}
+        if t.get('taskStatus') == 'TASK_COMPLETED':
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'task_already_completed',
+                    'taskStatus': t.get('taskStatus'), 'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0}
+
+        wp = self._get_widget_params(t)
+        tk = wp.get('taskToken')
+        ev_id = wp.get('typeId')
+        ev_val = wp.get('checkValue') or wp.get('targetProgress') or allowed_defaults[outer_task_id]
+        if not tk or not ev_id:
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'missing_taskToken_or_typeId',
+                    'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0}
+
+        form = {
+            'bizId': str(wp.get('bizId', 200000000)),
+            'taskToken': tk,
+            'eventId': str(ev_id),
+            'eventValue': int(ev_val),
+            'reportId': str(int(time.time() * 1000)),
+        }
         time.sleep(2.0)
-        r2 = self.mall_browse_report(verify_balance=True)
+        sc, j = self.api('POST', '/rest/n/taskCenter/task/report', form=form)
+        time.sleep(3.5)
+        b1 = self.get_coin_balance() if verify_balance else None
+
+        state['tasks'][skey] = {
+            'attempts': 1, 'ts': int(time.time()),
+            'result': j.get('result') if isinstance(j, dict) else None,
+            'deltaCoin': (b1 - b0) if isinstance(b0, int) and isinstance(b1, int) else None,
+        }
+        self._save_daily_extra_state(state)
+        return {
+            'name': name, 'outerTaskId': outer_task_id, 'ok': bool(sc == 200 and isinstance(j, dict) and j.get('result') == 1),
+            'skipped': False, 'httpStatus': sc, 'result': j.get('result') if isinstance(j, dict) else None,
+            'taskCompleted': j.get('taskCompleted') if isinstance(j, dict) else None,
+            'prizeAmount': self._prize_count_from_resp(j), 'eventId': str(ev_id), 'eventValue': int(ev_val),
+            'error_msg': (j.get('error_msg') or j.get('errorMsg')) if isinstance(j, dict) else None,
+            'beforeCoin': b0, 'afterCoin': b1,
+            'deltaCoin': (b1 - b0) if isinstance(b0, int) and isinstance(b1, int) else None,
+        }
+
+    def kepler_inner_report(self, outer_task_id, verify_balance=True, state=None):
+        """Kepler 单次内层直报（/rest/n/ug/encourage/task/report，sigForJsonBody + KdsNsr）。
+
+        白名单任务：60587（快影）、61504（萌宠 PK）、61525（拆盲盒，外层标题带 (x/2)）。
+        内层 taskId 动态取自实时 jumpLink query.taskId 或 widgetParams.taskId，body 紧凑 JSON {'taskId': inner, 'reportCount': 1}。
+        频控：60587/61504 每天最多 1 次；61525 每次运行最多 1 次、每天最多 2 次（靠每日多趟 cron 自然推进，不连发）。
+        """
+        max_attempts_map = {60587: 1, 61504: 1, 61525: 2}
+        name = 'keplerInner%s' % outer_task_id
+        if outer_task_id not in max_attempts_map:
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'not_in_kepler_whitelist'}
+
+        own_state = state is None
+        if own_state:
+            state = self._load_daily_extra_state()
+        skey = 'kepler_%s' % outer_task_id
+        rec = state['tasks'].get(skey) or {}
+        attempts = int(rec.get('attempts') or 0)
+        max_attempts = max_attempts_map[outer_task_id]
+
+        b0 = self.get_coin_balance() if verify_balance else None
+        if attempts >= max_attempts:
+            return {
+                'name': name, 'outerTaskId': outer_task_id, 'ok': True, 'skipped': True,
+                'reason': 'daily_attempt_limit_reached', 'attemptsToday': attempts,
+                'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0,
+            }
+
+        try:
+            td = self.get_tasks_data()
+        except Exception as e:
+            return {'name': name, 'ok': False, 'skipped': False, 'reason': 'tasks_fetch_error',
+                    'error': self._redact(str(e))[:150]}
+        t = self._find_task_by_outer_id(td, outer_task_id)
+        if not t:
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'task_not_in_list',
+                    'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0}
+        title = str(t.get('title') or '')
+        if t.get('taskStatus') == 'TASK_COMPLETED':
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'task_already_completed',
+                    'taskStatus': t.get('taskStatus'), 'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0}
+
+        m_prog = re.search(r'\((\d+)/(\d+)\)', title)
+        if outer_task_id == 61525 and m_prog:
+            cur, tot = int(m_prog.group(1)), int(m_prog.group(2))
+            if cur >= tot:
+                return {'name': name, 'ok': True, 'skipped': True, 'reason': 'stage_counter_full_in_title',
+                        'titleProgress': '%d/%d' % (cur, tot), 'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0}
+
+        inner_tid = self._get_inner_kepler_task_id(t)
+        if not inner_tid:
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'inner_task_id_not_found',
+                    'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0}
+
+        time.sleep(2.0)
+        sc, j = self.api('POST', '/rest/n/ug/encourage/task/report',
+                         json_body={'taskId': int(inner_tid), 'reportCount': 1},
+                         sign_json_body=True, extra_headers={'KdsNsr': 'true'})
+        time.sleep(3.5)
+        b1 = self.get_coin_balance() if verify_balance else None
+        try:
+            td_after = self.get_tasks_data()
+            t_after = self._find_task_by_outer_id(td_after, outer_task_id)
+        except Exception:
+            t_after = None
+        title_after = str((t_after or {}).get('title') or '')
+        st_after = (t_after or {}).get('taskStatus')
+        d_inner = (j.get('data') or {}) if isinstance(j.get('data'), dict) else {}
+
+        state['tasks'][skey] = {
+            'attempts': attempts + 1, 'ts': int(time.time()),
+            'result': j.get('result') if isinstance(j, dict) else None,
+            'deltaCoin': (b1 - b0) if isinstance(b0, int) and isinstance(b1, int) else None,
+        }
+        self._save_daily_extra_state(state)
+        return {
+            'name': name, 'outerTaskId': outer_task_id,
+            'ok': bool(sc == 200 and isinstance(j, dict) and j.get('result') == 1),
+            'skipped': False, 'httpStatus': sc, 'result': j.get('result') if isinstance(j, dict) else None,
+            'completedTimesChanged': d_inner.get('completedTimesChanged'),
+            'taskStatusAfter': st_after, 'titleAfter': title_after[:40],
+            'attemptsToday': attempts + 1, 'maxAttemptsPerDay': max_attempts,
+            'error_msg': (j.get('error_msg') or j.get('errorMsg')) if isinstance(j, dict) else None,
+            'beforeCoin': b0, 'afterCoin': b1,
+            'deltaCoin': (b1 - b0) if isinstance(b0, int) and isinstance(b1, int) else None,
+        }
+
+    def union_receipt_report(self, outer_task_id, verify_balance=True, state=None):
+        """挂件纯回执上报（/rest/n/encourage/unionTask/report）：只发任务中心回执，绝不调用社区评论/收藏接口。
+
+        已验证：20040（eventId=collection_photo）与 20039（eventId=comment_photo）各 +2288 金币。
+        原理是服务端信任挂件回执直接发奖，账号收藏夹与评论区零真实留痕（未调用 photo/collect/add 或评论发布接口）。
+        token 取 widgetParams.taskIdentityToken，eventId 必须与 RECEIPT_TASK_WHITELIST 中该外层任务的白名单值完全一致。
+        每天最多 1 次（外层 TASK_COMPLETED 与当日状态文件双重去重）。设环境变量 KS_DISABLE_RECEIPT_TASKS=1 可关闭。
+        """
+        name = 'unionReceipt%s' % outer_task_id
+        if str(os.environ.get('KS_DISABLE_RECEIPT_TASKS', '')).lower() in ('1', 'true', 'yes'):
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'disabled_by_env'}
+        expected_ev = self.RECEIPT_TASK_WHITELIST.get(outer_task_id)
+        if not expected_ev:
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'not_in_receipt_whitelist'}
+
+        own_state = state is None
+        if own_state:
+            state = self._load_daily_extra_state()
+        skey = 'receipt_%s' % outer_task_id
+        rec = state['tasks'].get(skey) or {}
+
+        b0 = self.get_coin_balance() if verify_balance else None
+        if int(rec.get('attempts') or 0) >= 1:
+            return {
+                'name': name, 'outerTaskId': outer_task_id, 'ok': True, 'skipped': True,
+                'reason': 'already_attempted_today',
+                'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0,
+            }
+
+        try:
+            td = self.get_tasks_data()
+        except Exception as e:
+            return {'name': name, 'ok': False, 'skipped': False, 'reason': 'tasks_fetch_error',
+                    'error': self._redact(str(e))[:150]}
+        t = self._find_task_by_outer_id(td, outer_task_id)
+        if not t:
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'task_not_in_list',
+                    'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0}
+        if t.get('taskStatus') == 'TASK_COMPLETED':
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'task_already_completed',
+                    'taskStatus': t.get('taskStatus'), 'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0}
+
+        wp = self._get_widget_params(t)
+        token = wp.get('taskIdentityToken')
+        ev_id = wp.get('eventId')
+        if not token or not ev_id:
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'missing_taskIdentityToken_or_eventId',
+                    'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0}
+        if ev_id != expected_ev:
+            return {'name': name, 'ok': True, 'skipped': True, 'reason': 'unexpected_event_id_not_whitelisted',
+                    'beforeCoin': b0, 'afterCoin': b0, 'deltaCoin': 0}
+
+        form = {
+            'bizId': str(wp.get('bizId', 90000000)),
+            'taskToken': token,
+            'eventId': str(ev_id),
+            'eventValue': int(wp.get('reportCheckValue') or 1),
+            'reportId': str(int(time.time() * 1000)),
+            'extraParam': '',
+        }
+        time.sleep(2.0)
+        sc, j = self.api('POST', '/rest/n/encourage/unionTask/report', form=form)
+        time.sleep(3.5)
+        b1 = self.get_coin_balance() if verify_balance else None
+
+        state['tasks'][skey] = {
+            'attempts': 1, 'ts': int(time.time()),
+            'result': j.get('result') if isinstance(j, dict) else None,
+            'deltaCoin': (b1 - b0) if isinstance(b0, int) and isinstance(b1, int) else None,
+        }
+        self._save_daily_extra_state(state)
+        return {
+            'name': name, 'outerTaskId': outer_task_id,
+            'ok': bool(sc == 200 and isinstance(j, dict) and j.get('result') == 1),
+            'skipped': False, 'httpStatus': sc, 'result': j.get('result') if isinstance(j, dict) else None,
+            'taskCompleted': j.get('taskCompleted') if isinstance(j, dict) else None,
+            'prizeAmount': self._prize_count_from_resp(j), 'eventId': str(ev_id),
+            'error_msg': (j.get('error_msg') or j.get('errorMsg')) if isinstance(j, dict) else None,
+            'beforeCoin': b0, 'afterCoin': b1,
+            'deltaCoin': (b1 - b0) if isinstance(b0, int) and isinstance(b1, int) else None,
+        }
+
+    def extra_native_tasks(self):
+        """运行所有已验证的原生扩展任务（纯 Python 无需 Node、不发短信、不消耗金币本金、失败单次即停）。"""
+        b0 = self.get_coin_balance()
+        state = self._load_daily_extra_state()
+        results = []
+
+        results.append(self.push_signin_report(verify_balance=True))
+        time.sleep(2.0)
+        results.append(self.mall_browse_report(verify_balance=True))
+        time.sleep(2.0)
+
+        for tid in (61199, 61244):
+            results.append(self.live_stage_report(tid, verify_balance=True))
+            time.sleep(2.0)
+
+        for tid in (60546, 252, 60221):
+            results.append(self.taskcenter_once_report(tid, verify_balance=True, state=state))
+            time.sleep(2.0)
+
+        for tid in (60587, 61504, 61525):
+            results.append(self.kepler_inner_report(tid, verify_balance=True, state=state))
+            time.sleep(2.0)
+
+        for tid in (20040, 20039):
+            results.append(self.union_receipt_report(tid, verify_balance=True, state=state))
+            time.sleep(2.0)
+
         b1 = self.get_coin_balance()
         return {
-            'ok': bool(r1.get('ok') and r2.get('ok')),
+            'ok': all(r.get('ok') for r in results),
+            'date': state.get('date'),
+            'stateFile': self._extra_state_path(),
             'beforeCoin': b0, 'afterCoin': b1, 'deltaCoin': b1 - b0,
-            'tasks': [r1, r2],
+            'tasks': results,
         }
 
     def status(self):
@@ -942,7 +1450,7 @@ def build_parser():
     pw.add_argument('--extra-wait', type=float, default=2.0, help='每轮在 processDuration 基础上多加等待秒数（默认 2.0）')
     pw.add_argument('--no-claim', action='store_true', help='只上报观看时长，不上报后自动领取红包')
     sub.add_parser('claim-video', parents=[common], help='只领取当前已可领的视频红包节点')
-    sub.add_parser('native-extra', parents=[common], help='扩展原生任务：推送签到领金币 + 浏览金币商城（纯 Python 无需 Node）')
+    sub.add_parser('native-extra', parents=[common], help='扩展原生任务：推送签到、商城浏览、直播阶段、单次浏览、Kepler 内层直报与纯回执（纯 Python 无需 Node）')
     sub.add_parser('h5-extra', parents=[common], help='扩展 H5 任务：吃饭补贴 4 餐 + 睡觉/起床打卡 + 连续打卡每日签到（需本机 node 生成签名）')
     sub.add_parser('extra', parents=[common], help='依次执行 native-extra 与 h5-extra（h5-extra 在无 node 时自动跳过）')
     return p

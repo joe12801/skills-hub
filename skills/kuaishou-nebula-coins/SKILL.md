@@ -1,11 +1,11 @@
 ---
 name: kuaishou-nebula-coins
-description: "快手极速版（com.kuaishou.nebula，productName=NEBULA）纯 Python 任务中心与 H5 活动领金币：本地 Unicorn 离线执行 libkwsgmain.so（__NS_sig3）、libksxgs.so（__NS_xfalcon）、libw.so（kas），并用本地 Node 跑 nebula_main.js 原生 Jose VM 生成 H5 __NS_sig4，复用本人已有登录 token（kuaishou.api_st / kuaishou.h5_st + api_client_salt）完成签到、宝箱、看视频计时上报与视频红包领取、推送签到（60279）分档领奖、浏览金币商城（61542）上报领奖、吃饭补贴 4 餐（dish，任务 20008）与睡觉/起床打卡奖励（relax，任务 20025），自动核对 totalCoin 真实到账且先只读预判防重刷。SO、最小化 APK 与 Jose VM 脚本均随包携带，运行时不依赖手机、App 进程、ADB 或 Frida（H5 任务需本机有 node，无 node 自动跳过）。当用户说「快手极速版签到」「快手领金币」「宝箱领金币」「看视频领金币」「快手吃饭补贴」「快手睡觉打卡」「快手推送签到」「快手金币商城」「快手 __NS_sig4」「快手 sigForJsonBody」「快手 task/reward 10023」「快手签名验证失败 result=50」「复用快手 token 做任务」时使用。不适用：需要发送短信验证码或重新登录账号（本技能不含任何短信/登录接口）；快手主站 com.smile.gifmaker（前缀与签名常量体系不同，未验证）；伪造宝箱冷却计时（taskAppTimer）、伪造走路步数、投币瓜分/转盘抽奖消耗本金、自动收藏作品留痕或绕过滑块/人脸等强风控。"
-display_name: 快手极速版签到/宝箱/视频红包/吃饭睡觉打卡领金币（纯Python离线签名）
-description_zh: "自带 Unicorn SO 离线签名、最小 APK 与 H5 Jose VM（__NS_sig4），复用已有登录 token 纯 Python 完成快手极速版签到、宝箱、看视频红包、推送签到、浏览商城、吃饭补贴 4 餐与睡觉/起床打卡领金币，实测金币逐笔到账；不投币、不抽扣币转盘、不发短信。"
-description_en: "Self-contained offline Unicorn signers, minimal APK and H5 Jose VM (__NS_sig4) to run Kuaishou Nebula (Lite) sign-in, treasure box, video red-packet, push sign-in, mall browse, meal subsidy and sleep/wake coin rewards in pure Python with an existing login token; no SMS, no coin-staking or paid draws."
+description: "快手极速版（com.kuaishou.nebula，productName=NEBULA）纯 Python 任务中心与 H5 活动领金币：本地 Unicorn 离线执行 libkwsgmain.so（__NS_sig3）、libksxgs.so（__NS_xfalcon）、libw.so（kas）并用本地 Node 跑 nebula_main.js 原生 Jose VM 生成 H5 __NS_sig4，复用本人已有登录 token（kuaishou.api_st / kuaishou.h5_st + api_client_salt）完成签到、宝箱、看视频红包、推送签到（60279）、浏览商城（61542）、吃饭补贴 4 餐（dish）、睡觉/起床（relax）、连续打卡签到（huge-sign-in），以及直播多阶段（61199/61244）、同城/短剧/直播挂件（60546/252/60221）、Kepler 内层直报（快影 60587/萌宠PK 61504/拆盲盒 61525）与收藏评论纯回执（20040/20039 零社区留痕），自动核对 totalCoin 真实到账并按日期状态文件幂等防重。SO、最小化 APK 与 Jose VM 脚本均随包携带，运行时不依赖手机、App 进程、ADB 或 Frida（H5 任务需 node，无 node 自动跳过）。当用户说「快手极速版签到」「快手领金币」「宝箱领金币」「看视频领金币」「快手吃饭补贴」「快手睡觉打卡」「快手直播领金币」「快手快影任务」「快手拆盲盒」「快手 __NS_sig4」「快手 sigForJsonBody」「快手 task/reward 10023」「快手签名验证失败 result=50」「复用快手 token 做任务」时使用。不适用：需要发送短信验证码或重新登录账号（本技能不含任何短信/登录接口）；快手主站 com.smile.gifmaker（前缀与签名常量体系不同，未验证）；伪造宝箱冷却计时（taskAppTimer）、伪造走路步数、投币瓜分/转盘抽奖/竞猜押注消耗本金、调用社区接口真实收藏评论留痕、第三方 App 下载回调或绕过滑块/人脸等强风控。"
+display_name: 快手极速版签到/宝箱/视频红包/吃饭睡觉打卡/直播及日常任务领金币（纯Python离线签名）
+description_zh: "自带 Unicorn SO 离线签名、最小 APK 与 H5 Jose VM（__NS_sig4），复用已有登录 token 纯 Python 完成快手极速版签到、宝箱、看视频红包、推送签到、商城、吃饭睡觉打卡、连续打卡、直播多阶段、同城/短剧浏览、快影/萌宠PK/盲盒直报与收藏评论纯回执（零社区留痕）领金币，按日期状态文件幂等防重；不投币、不押注、不发短信。"
+description_en: "Self-contained offline Unicorn signers, minimal APK and H5 Jose VM (__NS_sig4) to run Kuaishou Nebula (Lite) sign-in, treasure box, video red-packet, push sign-in, mall, meal/sleep rewards, streak check-in, live stages, browse/Kepler tasks and receipt-only rewards in pure Python with an existing login token; date-scoped idempotency, no SMS, no staking/betting."
 metadata:
-  version: 1.2.0
+  version: 1.3.0
   tags:
     - kuaishou
     - nebula
@@ -21,7 +21,13 @@ agent_created: true
 
 本技能全部能力均在快手极速版 **14.11.40.12202（arm64）** 真机签名样本（83 条 `sign_f` 逐字节对拍）与真实写接口上验证通过：
 - 基础链路一轮完整实测：`totalCoin` **21 → 6509（签到 +6488）→ 6584（宝箱 +75）→ 6670（视频红包第 1 节点 +86）**；独立实测看视频计时上报返回 `grantInfo +55` 正常入账进度。
-- v1.1 扩展任务实测：推送签到第 1 笔 **+5776**、浏览金币商城（61542）**+30**（完成后 `taskStatus` 变为 `TASK_COMPLETED` 自动防重刷）、吃饭补贴早饭 **+288**（`totalCoin` `13060 → 13348`）、起床打卡补贴 **+188**（`13348 → 13536`）。PC 与 NAS（aarch64，系统自带 Node v18）双端实测重复执行为幂等跳过、`ok=True`、退出码 0。
+- v1.1 扩展任务实测：推送签到第 1 笔 **+5776**、浏览金币商城（61542）**+30**、吃饭补贴早饭 **+288**、起床打卡补贴 **+188**。PC 与 NAS（aarch64，系统自带 Node v18）双端实测重复执行为幂等跳过、`ok=True`、退出码 0。
+- v1.2 连续打卡每日签到（`huge-sign-in`，`__NS_sig3` 签纯 JSON body）：第 1 天实测 **+88**（第 2/3 天 288/888），绝不自动选品、付费补签或抽转盘。
+- **v1.3 原生新任务实测（同一账号当日 `totalCoin` `14395 → 24090`，净增 +9695 金币，逐笔核对无一分差）**：
+  - 直播多阶段 `61199` 与 `61244`：各 4 阶段（`targetProgress` 900/1800/2700/3600）分别 +528/+528/+528/+708，**各 +2292（合计 +4584）**，完成后 `desc='今日已赚2292金币，明天继续！'`。
+  - 收藏/评论**纯回执** `20040`/`20039`：仅调任务中心回执接口 `/rest/n/encourage/unionTask/report`（不调社区接口），各 **+2288（合计 +4576）**，**账号收藏夹与评论区零真实留痕**。
+  - 快影 Kepler 内层直报 `60587` **+270**、萌宠 PK `61504` **+30**、拆盲盒 `61525` 分 2 次推进共 **+80**（全程未拉人、未调盲盒页面接口）。
+  - 单次挂件 `taskCenter/task/report`：同城 10 秒 `60546` **+45**、短剧浏览 `252` **+70**、看直播 90 秒 `60221` **+40**。
 
 ## 何时使用
 
@@ -35,7 +41,7 @@ agent_created: true
 - 需要**短信验证码登录 / 重新登录拿 token** → 本技能刻意不包含 `login_client.py` 与任何 `send`/`verify` 接口，请先用已授权方式在本人设备/环境中取得 token 后再来复用
 - 快手主站（`com.smile.gifmaker`）或极速版以外的 `kpn` 体系 → 接口前缀（`H`）与任务 ID 可能不同，未做兼容承诺
 - 想跳过真实等待直接刷观看时长，或伪造宝箱 `taskAppTimer` 冷却上报 → 不提供伪造计时，遇到 `200032` 退避应停止
-- 想**投币瓜分（`dividePrizePool/register`）、转盘抽奖（`drawChanceCount=0` 时扣币）、伪造走路步数（`walking/detail`）、自动收藏作品留痕（`photo/collect/add`）** → 涉及本金损失或账号副作用，本技能明确不做
+- 想**投币瓜分（`dividePrizePool/register`）、转盘抽奖（`drawChanceCount=0` 时扣币）、竞猜押注（`coinGuess/bet`）、查征信借款额度、绑卡、伪造走路步数（`walking/detail`）、直接调用社区接口真实收藏/评论作品留痕（`photo/collect/add` 等）** → 涉及本金损失、征信隐私或账号社区副作用，本技能明确不做（`20040`/`20039` 仅提供可选的纯回执上报，可用 `KS_DISABLE_RECEIPT_TASKS=1` 关闭）
 
 ## 七条铁律（每条都对应一次真实踩坑）
 
@@ -77,6 +83,21 @@ agent_created: true
 12. **连续打卡活动（`huge-sign-in`，外层 `60324`/`20243`）的 Kepler 任务上报用 `__NS_sig3` 签纯 JSON body，不走 `__NS_sig4`。** 已选品账号每日免费签到前 3 天分别得 **88 / 288 / 888** 金币（第 1 天实测 `totalCoin` `14307 → 14395` 精确 +88）。
    - **流程**：`GET home`（带 `keplerVersion: 1` 等 `variables`）确认 `needSelectProduct=false` 且 `stage.todaySigned=false` → `POST task/list`（body 必带 `home.serverTimestamp`，否则 `150002`）取 `groupId` 与 `jumpType=="report"` 的签到任务 → `POST /rest/wd/ug/encourage/task/report?__NS_sig3=<$encode(body_str)>`（`body_str = {"reportCount":1,"groupId":8788,"taskId":519799}` 紧凑 JSON 原文，不拼 cookie 串、不拼 `__NS_sig4`，`Content-type: application/json`）。若服务端下发 `autoSignIn=true`，按前端逻辑改调 `POST autoSignIn` body `{}`。
    - **红线**：绝不调 `selectProduct`（未选品直接跳过，不擅自绑新一轮奖品）、`reward`（30 天终极大奖）、`resume` / `pay` / `fastChannel/*`（付费补签/快速通道）、`immediateReward`、`turntable/*`（抽奖）。`task/list` 中也只认 `taskId==519799` 或标题含「签到/打卡」的 `jumpType=="report"` 项，每次运行最多 1 次写请求。
+
+### 原生新任务补充铁律（v1.3.0 新增，每条均经真实踩坑验证）
+
+13. **挂件参数 `widgetParams` 藏在 `jumpLink` 的 query 里，任务完成后会被服务端清空；不同上报接口的 token 字段完全不同，绝不能混用。**
+   - 未完成任务的 `jumpLink` query 里带 `widgetParams=<base64 JSON>`（用 `base64.urlsafe_b64decode(s + '='*(-len(s)%4))` 兼容两种字母表，JSON 解析前切勿用会丢 `-`/`_` 的裸 `b64decode`）。**任务一旦 `TASK_COMPLETED`，`jumpLink` 变成空串、`widgetParams` 消失**（`60587`/`61525` 内层 `taskId` 也从 `jumpLink` query `taskId` 提取），所以必须先判外层状态再解 `widgetParams`。另两类位置：`60221` 在 `extParams.bridgeParams.widgetParam`（base64 JSON）；纯回执在 `widgetParams` 内。
+   - `POST /rest/n/taskCenter/task/report`（无 `reportKey` 分支）的 `taskToken` 取 **`widgetParams.taskToken`**（不是 URL query 外层 `taskToken`，两者不同！），`eventId` 取 `widgetParams.typeId`，`eventValue` 取 `checkValue`（官方单次目标值）。
+   - `POST /rest/n/encourage/unionTask/report`（`bizId=90000000` 纯回执）的 `taskToken` 必须取 **`widgetParams.taskIdentityToken`**（不是 `taskToken`！），`eventId` 取 `widgetParams.eventId`（`20040`=`collection_photo`、`20039`=`comment_photo`），另带 `eventValue=reportCheckValue`、`reportId=<毫秒时间戳>`、`extraParam=''`。只对白名单 `(20040, collection_photo)`、`(20039, comment_photo)` 放行 `eventId`，**绝不调用任何社区评论/收藏接口**，因此账号零社区留痕。
+14. **外层 `taskStatus` 不是可靠的幂等判据：单次类任务必须用「当日状态文件 + 外层状态」双重去重，失败绝不换参重试。**
+   - **真实踩坑**：`60221`（看直播 90 秒）`taskCenter/task/report` 已返回 `{"result":1,"taskCompleted":true,"prizeInfos":[{"count":40}]}` 且余额 +40，但外层列表 `taskStatus` 仍是 `COMPLETING_TASK`、`displayText` 仍是「去完成」；`60546` 也曾出现 `taskStatus=TASK_COMPLETED` 而 `displayText=去领取`。
+   - **封装方案**：`taskcenter_once_report`（60546/252/60221）与 `union_receipt_report`（20040/20039）除检查外层 `TASK_COMPLETED` 外，强制读写 `<data_dir>/../logs/daily_extra_state.json`（可用 `KS_EXTRA_STATE_FILE` 覆盖，权限 600，按北京时间 `YYYY-MM-DD` 切日），每个任务**每天最多 1 次写请求，失败也记次数不重试**。状态文件只存次数/`result`/金币差，**绝不存 `taskToken`/`reportKey`/`taskIdentityToken`**。
+   - **Kepler 单次直报**（`kepler_inner_report`：`60587`/`61504`/`61525`）：`POST /rest/n/ug/encourage/task/report`，body 紧凑 JSON `{"taskId": <动态内层 taskId>, "reportCount": 1}`，`sign_json_body=True` + header `KdsNsr: true`，body 里**不带 `subBizId`**（实测带错 `subBizId=3180` 会报 `result=600025 上报任务非开普勒任务`）。频控：`60587`/`61504` 每天最多 1 次；`61525` 盲盒每次运行最多 1 次、每天最多 2 次（不连发，靠每天多趟 cron 自然从 `(0/2)` 推到 `(2/2)`；注意第 1 次返回 `completedTimesChanged=false` 是正常的，外层标题已变 `(1/2)`，不要误判失败换参重试）。
+15. **直播多阶段（`61199`/`61244`）走带 `reportKey` 的 `widget/report`：`eventValue` 传累计 `targetProgress`（不是差值），每轮实时重拉任务参数，不前进立即停。**
+   - 请求：`POST <wp.uri 默认 /rest/n/ug/encourage/task/widget/report>`（form：`reportKey`、`taskToken`、`eventValue=int(wp.targetProgress)`），路径必须是 `/rest/` 开头相对路径。
+   - 响应 `taskCompleted:false` **不代表本阶段失败**（它只表示整个 4 阶段大任务未完成），阶段达成时会下发 `nextStageWidgetParam`，且重拉 `get_tasks_data()` 后外层 `jumpLink` 里的 `widgetParams` 已自动更新为新 `reportKey` 和累计 `targetProgress`（900→1800→2700→3600）。
+   - 封装 `live_stage_report` 每次运行最多 5 轮：每轮发 1 次后等 4.5s 重查余额与任务，**只有 `result==1` 且（新 `reportKey`≠旧 / 新 `targetProgress`>旧 / 外层 `TASK_COMPLETED`）才继续下一阶段**，否则立即 break；外层 `TASK_COMPLETED` 直接跳过。单次调用、单步上报，绝不写长挂机计时模拟器。
 
 ## 0. 前置准备（只需一次）
 
@@ -130,7 +151,7 @@ python "{baseDir}/scripts/ks_coins.py" watch --rounds 3 --data-dir "<你的数�
 # 6) 只领取当前已达可领状态的视频红包节点（不上报观看时长）
 python "{baseDir}/scripts/ks_coins.py" claim-video --data-dir "<你的数据目录>"
 
-# 7) 扩展原生任务（纯 Python 无需 Node）：推送签到分档领奖 + 浏览金币商城上报（已完成/无可领档自动跳过）
+# 7) 扩展原生任务（纯 Python 无需 Node）：推送签到 + 商城浏览 + 直播多阶段 + 单次浏览 + Kepler 直报 + 收藏评论纯回执（全部当日幂等）
 python "{baseDir}/scripts/ks_coins.py" native-extra --data-dir "<你的数据目录>"
 
 # 8) 扩展 H5 任务（需 node 生成 __NS_sig4）：吃饭补贴当前时段未领餐次 + 睡觉/起床到点领奖（无 node 自动跳过）
@@ -156,7 +177,12 @@ print(c.watch_video_rounds(rounds=3))  # 上报 3 轮 + 自动领可领视频红
 # v1.1 扩展任务
 print(c.push_signin_report())          # 推送签到：仅 stagePrize 有 status==2 时领取
 print(c.mall_browse_report())          # 浏览商城：taskStatus 非 TASK_COMPLETED 时按 ztReportParams 上报
-print(c.extra_native_tasks())          # 上面两项原生扩展任务合集（含前后 totalCoin 差值）
+print(c.extra_native_tasks())          # 原生扩展任务合集（含直播阶段、单次浏览、Kepler、纯回执，含前后 totalCoin 差值）
+# 单项也可独立调用（均自带白名单与幂等保护）：
+print(c.live_stage_report(61199))      # 直播多阶段（外层已完成跳过，最多推进到 4 阶段）
+print(c.taskcenter_once_report(60546)) # 单次 taskCenter 上报（当日状态文件去重）
+print(c.kepler_inner_report(61525))    # 盲盒单次内层 Kepler 上报（每次最多 1 次、每天最多 2 次）
+print(c.union_receipt_report(20040))   # 收藏纯回执（零社区接口调用；KS_DISABLE_RECEIPT_TASKS=1 可关）
 
 import h5_extra_tasks
 print(h5_extra_tasks.run_h5_extra(c))  # 吃饭补贴 4 餐 + 睡觉/起床领奖合集（自动管理 node 子进程生命周期）
@@ -177,6 +203,10 @@ print(h5_extra_tasks.run_h5_extra(c))  # 吃饭补贴 4 餐 + 睡觉/起床领�
 | 看视频③ 领红包 | `POST /rest/nebula/encourage/homepage/task/reward`（POST JSON） | query 带 3 个 `kdsBundle*` 参数（进 `pt`）；header `Content-Type: application/json` 与 `Referer: https://rn.kuaishou.com/`；JSON body：`{"taskId": 197（动态取卡片 taskCardShowDetail.taskId，整数）, "source": "bottom_guide_second", "rewardSource": "redPacketCard", "rewardClaimType": 1}`；单节点领取用 `rewardClaimType: 3` + `rewardNodeIndex`（`node.index - historyRedPacketCount - 1`） |
 | 推送签到领奖（`60279`） | `GET /rest/nebula/encourage/unionTask/pushSignIn/report`（form GET，原生签名） | 先查 `homepage/tasks`，`extParams.stagePrize` 中存在 `status==2` 才调；query 取 `extParams` 去掉 `stagePrize` 及嵌套对象（默认补 `pageRef=999`、`taskMaterialType=pushSignIn`，不带 `taskId`） |
 | 浏览金币商城（`61542`） | `POST <ztReportParams.krnReportUrl>`（纯 path，POST JSON，`sign_json_body=True`） | 外层 `taskStatus != "TASK_COMPLETED"` 时，body 取 `ztReportParams` 的 `taskId`（内层如 `549503`）/`subBizId`/`reportCount`，header 加 `KdsNsr: true` |
+| 直播多阶段（`61199`/`61244`） | `POST <wp.uri>`（默认 `/rest/n/ug/encourage/task/widget/report`，form） | form `reportKey`+`taskToken`+`eventValue=int(targetProgress累计值)`；每轮重拉任务取最新 wp，推进才继续，外层完成跳过 |
+| 单次挂件浏览（`60546`/`252`/`60221`） | `POST /rest/n/taskCenter/task/report`（form） | form `bizId`+`taskToken=wp.taskToken`+`eventId=wp.typeId`+`eventValue=int(checkValue)`+`reportId=ms`；60221 的 wp 在 `extParams.bridgeParams.widgetParam`；每天最多 1 次（状态文件去重） |
+| Kepler 内层直报（`60587`/`61504`/`61525`） | `POST /rest/n/ug/encourage/task/report`（POST JSON，`sign_json_body=True`） | body `{"taskId": <jumpLink query 内层 taskId>, "reportCount": 1}`，header `KdsNsr: true`，不带 `subBizId`；快影/萌宠 1 次/天，盲盒 1 次/轮且 2 次/天 |
+| 收藏/评论纯回执（`20040`/`20039`） | `POST /rest/n/encourage/unionTask/report`（form） | form `bizId`+`taskToken=wp.taskIdentityToken`+`eventId`（白名单 `collection_photo`/`comment_photo`）+`eventValue`+`reportId`+`extraParam=''`；零社区接口调用；`KS_DISABLE_RECEIPT_TASKS=1` 可关 |
 | 吃饭补贴查状态（`20008`） | `GET https://encourage.kuaishou.com/rest/wd/encourage/unionTask/dish/detail`（form GET，`__NS_sig4`） | `variables={"source": "dish"}`；读 `data.time`（服务端毫秒时间）、`data.items[].{stageIndex,status,awarded,startTime,endTime,amount}` |
 | 吃饭补贴领取 | `POST https://encourage.kuaishou.com/rest/wd/encourage/unionTask/dish/report`（POST JSON `{}`，`__NS_sig4`） | 仅领 `status==1` 且 `not awarded` 且在时段内的餐次；成功 `result=1`、`data.amount`（如 `288`）、`data.title`（如 `恭喜获得早饭补贴`） |
 | 睡觉/起床查状态与领奖（`20025`） | `GET .../rest/wd/encourage/unionTask/relax/detail`；`GET .../rest/wd/encourage/unionTask/reward`（均 form GET + `__NS_sig4`） | `status` 枚举 `1=SLEEP_TIME, 2=SLEEPING, 3=SLEEP, 4=WAKE_TIME, 5=WAKING, 6=WAKE`；仅 `status in (1,4)` 领奖，`taskId` 动态取 `data.taskId`，`stageIndex` 为 `1`（睡觉）或 `2`（起床）；`/rest/wd/encourage/unionTask/reward` 属于 `rewardUrlsNeedNormalize` 集合（非白名单 query 值需两次 URL decode 后再算 `makeString`，模块已内置） |
@@ -194,5 +224,10 @@ print(h5_extra_tasks.run_h5_extra(c))  # 吃饭补贴 4 餐 + 睡觉/起床领�
   - **瓜分奖池 `dividePrizePool`**：当前 `stepRewardPanelView` 里程碑全部要求“投币 X 期”（`registerCoinAmount`），没有免费里程碑，整个跳过，绝不调 `register` 投币。
   - **转盘抽奖**：`drawChanceCount=0` 时抽奖会扣金币本金，严禁调用。
   - **走路赚钱 `walking`**：`walking/detail` 会携带 `reportCount/authorized/stepDataStatus/updateStepInfo` 上报步数，PC/NAS 无计步器，上报 0 步无收益且可能覆盖步数状态，故不纳入。
-  - **收藏作品任务（如 `20040`）**：需要真实调用 `photo/collect/add` 收藏作品再上报，会在用户收藏夹留下痕迹，未获用户明确授权不执行。
-  - **搜索任务（外层 `176` / 内层 `26521`）与广告任务（`17`、`20505` 等）**：未完成纯协议领奖闭环验证（广告依赖 `encData` 加密），默认不启用，避免盲发写请求触发风控。
+  - **真实社区操作留痕**：本技能绝不调用 `photo/collect/add` 收藏作品或评论发布接口（`20040`/`20039` 仅通过挂件纯回执上报完成，已在真实账号验证奖励到账且社区留痕为 0；用户如仍希望关闭，设 `KS_DISABLE_RECEIPT_TASKS=1` 即可）。
+  - **广告加密 `encData` 商业体系**（`17`/`20505`/`61549`/`60006`/`60151`/`34`/`148`/`173`）：依赖真实广告播放生成的加密 `encData`，伪造易触商业反作弊，不做。
+  - **第三方 App 唤端/下载回调**（`210` 淘宝、`211` 菜鸟、`212` 美团、`60307` 百度网盘、`250` 喜番、`61055` 移动 App）：已实测按 `subBizId=3180` 走 Kepler 上报返回 `result=600025 上报任务非开普勒任务`；其 `extParams` 含 `enableCallBack:true` 与「合作方回调发奖」，必须第三方 App 服务端回调，纯协议不可伪造。
+  - **竞猜押注/金融征信/本金红线**（`61604` 猜题赢金币 `/bet` 押注、`20020` 送币、`20047` 投币瓜分、`20215` 转盘抽奖、`61548` 绑卡、`61006`/`268` 查借款额度、`60107`/`61606` 团购消费）：涉及本金或征信，坚决不做。
+  - **真实游戏进度/对局**（`61117` 小游戏、`61539` 消消乐已实测纯回执不涨、`61536` 斗地主/`61290` 掼蛋涉游戏豆输赢、`20206` 游戏大厅）：不做。
+  - **裂变拉人/骚扰/隐私/发作品**（`178` 互关、`60141`/`3`/`4`/`60028` 邀好友、`20508` 拉人拆红包、`60184` 通讯录、`61569` 发作品、`20037` 分享）：不做。
+  - **搜索任务（外层 `176`）与长计时视频流挂件（`60717`/`60246`）**：搜索任务用户已明确要求停碰；长计时流挂件参数链深、依赖真实 feed 长观看，未打通。其余如步数 `20048`、桌面小组件 `61049`、提现 `137`、养鸭 `223`/`257` 均因硬件/隐私/页面依赖或原则边界不纳入。

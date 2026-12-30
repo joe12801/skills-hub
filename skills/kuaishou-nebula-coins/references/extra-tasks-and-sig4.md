@@ -146,3 +146,99 @@ i = { sigCatVer: 1, ...getCookie(), ...getUrlSearchParams(url) }
    - 前端 `window.fetch` 拦截器只注入 `kww` 头（来自 `kwfv1`/`kwpsec`），不追加 `__NS_sig4`；axios 拦截器检测到 query 已含 `__NS_sig3` 时直接放行（`if (i["__NS_sig3"]) return e`），所以 `__NS_sig3` 单独存在即为完整签名。
 
 **永久禁止调用**：`/rest/ug-regular/hugeSignIn/` 下的 `reward`、`selectProduct`、`resume`、`resume/assist`、`restore`、`abandon`、`pay/cancel`、`fastChannel/pay`、`fastChannel/cancelPay`、`immediateReward`、`bookProduct`、`turntable/draw`、`turntable/reward`。
+
+
+## 6. v1.3.0 新增原生上报四大通道契约与实测记录（2026-12-30 全链路验证）
+
+本节全部结论均在本人真实已登录账号（`14.11.40.12202`）上用独立客户端实测到账，并通过离线 Mock 状态机测试与本地实跑幂等验证。
+当日实测累计：`totalCoin` **14395 → 24090（+9695 金币，与逐项金额之和分毫不差）**。
+
+### 6.0 通用提取规则与踩坑
+
+1. **挂件参数 `widgetParams` 的三个可能位置**（`_get_widget_params` 按序查找）：
+   - `jumpLink` URL query 中的 `widgetParams`（base64 JSON；用 `base64.urlsafe_b64decode(s + '='*(-len(s)%4))` 解码以同时兼容标准与 urlsafe 字母表）。
+   - `extParams.widgetParams`（可能是 dict、JSON 字符串或 base64 JSON 字符串；`extParams` 本身也可能是 JSON 字符串，用 `_parse_ext_params` 解析）。
+   - `extParams.bridgeParams.widgetParam`（base64 JSON，`60221` 看直播 90 秒就在此处，外层 `jumpLink="live.liveWatchTask"`、`jumpType="jsbridge"`）。
+2. **完成即清空**：任务一旦外层 `taskStatus == "TASK_COMPLETED"`，服务端在后续 `homepage/tasks` 里会把该项的 `jumpLink` 置为空串、不返回 `widgetParams`。因此**必须先判断外层 `taskStatus` 再解参数**，解不到参数不能当成「需要重试」的理由。
+3. **内层 Kepler `taskId`**（`_get_inner_kepler_task_id`）：优先取 `jumpLink` query 的 `taskId`（例如盲盒 `61525` 外层 taskId 是 61525，`jumpLink` 里 `taskId=554435`），兜底取 `widgetParams.taskId`。**禁止硬编码死内层 ID**（服务端可能换任务配置），取不到就跳过并返回 `reason='inner_task_id_not_found'`。
+4. **token 三分天下，绝不混用**：
+   - `taskCenter/task/report` → `widgetParams.taskToken`（外层 URL query 另有一个 `taskToken`，实测两者不同，取错无效）。
+   - `unionTask/report`（纯回执） → `widgetParams.taskIdentityToken`（与 `wp.taskToken` 不是同一个值，实测传错不发奖）。
+   - `ug/encourage/task/widget/report`（带 `reportKey`） → `widgetParams.taskToken` + `widgetParams.reportKey`。
+
+### 6.1 通道 A：直播多阶段挂件上报 `live_stage_report`（`61199` / `61244`）
+
+- 接口：`POST <wp.uri>`（默认 `/rest/n/ug/encourage/task/widget/report`，强制校验路径以 `/rest/` 开头，防 SSRF）。
+- form（`application/x-www-form-urlencoded`，原生签名）：
+  `reportKey=wp.reportKey`、`taskToken=wp.taskToken`、`eventValue=int(wp.targetProgress)`。
+- 逆向依据：`Llb1/b;->d(Z)`（`lb1_b.txt`）：`instance-of Lkb1/a`（`BrowseBehindPageTask`）且 `mReportKey` 非空时走 `Lbb1/c;->c(uri, reportKey, taskToken, eventValue)`（Retrofit `@FormUrlEncoded`，3 个 `@Field`）。`enableReportNewApi=true` 时客户端才走 `/rest/n/zt/task/widget/report`（以服务端下发的 `wp.uri` 为准）。
+- **核心语义（大坑）**：
+  - `eventValue` 传当前阶段的**累计目标秒数 `targetProgress`**（`900 → 1800 → 2700 → 3600`），**不是差值**。
+  - 阶段 1/2/3 达成时响应为 `{"result":1, "errorCode":1, "taskCompleted":false, "nextStageWidgetParam":{...}}` —— **`taskCompleted` 是整个大任务是否全部完成，不是本阶段是否完成！** 本阶段奖励直接进 `totalCoin`（实测每阶段先涨 528），同时重拉 `get_tasks_data()` 会发现外层 `jumpLink` 内的 `widgetParams` 已自动更新为**下一阶段的 `reportKey` 和 `targetProgress`**。
+  - 最后一阶段（第 4 阶段，目标 3600）返回 `taskCompleted:true`、无 `nextStageWidgetParam`，外层 `taskStatus` 变 `TASK_COMPLETED`，`description` 变为 `今日已赚2292金币，明天继续！`（另一任务 `description` 不变，以 `taskStatus` 为准）。
+- 客户端循环安全约束（`live_stage_report(outer_task_id, max_stages=5)`）：
+  1. 每轮先实时 `get_tasks_data()` 查该外层任务；找不到或 `TASK_COMPLETED` 则 break（首轮即完成则返回 `skipped=True, reason='task_already_completed'`）。
+  2. `prev_rk == rk and prev_target == target` 立即 break（防同参重复）。
+  3. 发 1 次 POST 后 `sleep(4.5)` 再查余额和任务；`stage_delta` 累加核算。
+  4. 只有 `result==1` **且**（`wp_after.reportKey != rk` 或 `wp_after.targetProgress > target` 或 `t_after.taskStatus == 'TASK_COMPLETED'`）才进入下一轮；否则立即 break（`stopped_reason='stage_not_advanced_stop'` 或 `'report_result_not_1'`），绝不换参重试。
+- 实测明细（两任务一致，合计 4584 金币）：
+  - 第 1 阶段（900）：+528；第 2 阶段（1800）：+528；第 3 阶段（2700）：+528；第 4 阶段（3600）：+708。单任务合计 **2292 金币**。
+
+### 6.2 通道 B：单次挂件 form 上报 `taskcenter_once_report`（`60546` / `252` / `60221`）
+
+- 接口：`POST /rest/n/taskCenter/task/report`（form）。
+- form 字段：
+  - `bizId`：`str(wp.get('bizId', 200000000))`（实测 `"200000000"`）。
+  - `taskToken`：`wp['taskToken']`（注意不是 `taskIdentityToken`，也不是 URL 外层 token）。
+  - `eventId`：`wp['typeId']`（`60546`=`watch_photo_duration`，`252`=`browse_page`，`60221`=`watch_live_duration`）。
+  - `eventValue`：`int(wp.get('checkValue') or wp.get('targetProgress') or 默认值)`（`60546`=10，`252`=300，`60221`=90；`252` 的 `typeIdKey="watch_native_new"`，官方前端单次浏览页 tick 值就是 `checkValue=300`）。
+  - `reportId`：`str(int(time.time() * 1000))`（毫秒时间戳）。
+- 响应与外层状态不一致现象（实测）：
+  - 成功返回 `{"result":1, "taskCompleted":true, "prizeInfos":[{"name":"...","count":45}]}`，余额立即增加。
+  - 但外层任务列表里：`60546` 显示 `taskStatus=TASK_COMPLETED` 而 `displayText` 可能残留「去领取」；`60221` 则 `taskStatus` 仍为 `COMPLETING_TASK`、`displayText` 仍为「去完成」。
+  - **因此幂等必须双保险**：外层 `taskStatus == 'TASK_COMPLETED'` 跳过 **且** 当日状态文件 `daily_extra_state.json` 中 `taskcenter_<tid>.attempts >= 1` 也跳过（每个任务每天最多 1 次，失败同样记 `attempts=1` 不换参重试）。
+- 实测金额：`60546` +45，`252` +70，`60221` +40（均为单次调用 `result=1` 一次到账）。
+- 逆向背景（原生分支选择）：`Llb1/b;->d(Z)` 中 `Lkb1/a` 若 `mReportKey` 为空且 `enableReportNewApi=false`，走 `Lbb1/c;->b`（`POST /rest/n/taskCenter/task/report`，`@Field` 含 `bizId, taskToken, eventId, eventValue, reportId`）。客户端 `BrowseBehindPageTask` 每 `checkValue` 秒累计 `mCurrentProgress += checkValue` 后触发一次上报。
+
+### 6.3 通道 C：Kepler 内层单次直报 `kepler_inner_report`（`60587` / `61504` / `61525`）
+
+- 接口：`POST /rest/n/ug/encourage/task/report`（纯 path），`json_body={'taskId': int(inner_tid), 'reportCount': 1}`，`sign_json_body=True`，`extra_headers={'KdsNsr': 'true'}`。
+- **关键细节**：body 里**不要带 `subBizId`**（快影、萌宠 PK、盲盒实测不带 `subBizId` 全部 `result=1`）。
+  - 反例（已实测踩坑）：`210` 淘宝 / `211` 菜鸟 / `212` 美团按 `extParams` 里的 `subBizId=3180` 上报，全部返回 `result=600025 上报任务非开普勒任务` —— 那些是第三方合作方回调任务，不是 Kepler 任务。
+- 频控与盲盒两阶段特点：
+  - `60587` 快影（内层实测 `517305`）：单次上报 `result=1, completedTimesChanged=true`，**+270** 金币，外层 `TASK_COMPLETED`。每天最多 1 次。
+  - `61504` 萌宠 PK（内层实测 `552094`）：单次上报 `result=1, completedTimesChanged=true`，**+30** 金币，外层 `TASK_COMPLETED`。每天最多 1 次。
+  - `61525` 拆盲盒（内层实测 `554435`）：需要推进 2 次（标题 `拆盲盒必得金币(0/2)` → `(1/2)` → `(2/2)`）：
+    - 第 1 次上报返回 `result=1` 但 **`completedTimesChanged=false`**、`deltaCoin=0`，外层标题却已从 `(0/2)` 变成 `(1/2)`！所以判断依据必须结合**外层标题 `(x/2)` 或 taskStatus**，不能只看 `completedTimesChanged`。
+    - 第 2 次上报返回 `completedTimesChanged=true`，**+80** 金币，标题变 `(2/2)`、`taskStatus=TASK_COMPLETED`。
+    - 封装频控：**每次运行最多发 1 次**（不在单次调用里 for 循环连发），每天最多 `attempts=2`（靠 NAS 每天 4 趟 cron 自然推进第 2 次）。全程**不调用 `demeter.kuaishou.com` 盲盒页面接口、不拉好友**，零裂变行为。
+  - 状态文件键名 `kepler_<tid>`，同时记录 `attempts`、`result`、`deltaCoin` 与标题进度核对。
+
+### 6.4 通道 D：纯回执上报 `union_receipt_report`（`20040` 收藏回执 / `20039` 评论回执）
+
+- 接口：`POST /rest/n/encourage/unionTask/report`（form）。
+- form 字段：
+  - `bizId`：`str(wp.get('bizId', 90000000))`（实测 `"90000000"`）。
+  - `taskToken`：`wp['taskIdentityToken']`。
+  - `eventId`：`wp['eventId']`，且必须与 `RECEIPT_TASK_WHITELIST` 严格相等：`20040 -> "collection_photo"`，`20039 -> "comment_photo"`。若服务端下发 `eventId` 不在白名单内，返回 `skipped=True, reason='unexpected_event_id_not_whitelisted'`，**不发请求**。
+  - `eventValue`：`int(wp.get('reportCheckValue') or 1)`。
+  - `reportId`：`str(int(time.time() * 1000))`。
+  - `extraParam`：`''`。
+- 逆向依据：`Lia1/o;->q(TaskParamsV2)` 返回 `getMTaskIdentify()`（即 `taskIdentityToken`），`Lia1/o;->k` 返回 `getMEventId()`；调用方 `Lc71/c;->d` 调 `Ly51/d;->k`（Retrofit `POST /rest/n/encourage/unionTask/report`）。前端 TK 挂件 `GrowthUgePendant.js` / `GrowthUgeUnionWidget.js` 的 `reportTaskReport` 默认参数即 `{bizId, taskToken, eventId, eventValue, extraParam:"", reportId, eventCountType:2, newFloatType:2}`。
+- **账号安全性原理与边界**：
+  - 本方法**只调用任务中心的回执接口**，从不调用快手社区作品接口（不调用 `photo/collect/add`，不调用评论发布接口）。
+  - 服务端信任挂件回执直接发奖：实测 `20040` 返回 `rewardResult:[{amount:2288,prizeType:1}], bizType:"NEBULA_COLLECT_PHOTO_AWARD", taskCompleted:true, finished:true`，余额 `19394 → 21682`（**+2288**）；`20039` 返回 `rewardResult:[{amount:2288}], bizType:"NEBULA_COMMENT_PHOTO_AWARD"`，余额 `21682 → 23970`（**+2288**），两者外层均变 `TASK_COMPLETED`。
+  - 因此用户账号的收藏夹与评论区**没有任何真实产生的收藏或评论记录**（零社区留痕）。
+  - 尽管如此，脚本仍提供开关：设环境变量 `KS_DISABLE_RECEIPT_TASKS=1`（或 `true`/`yes`）即可让两项全部跳过（`reason='disabled_by_env'`），满足不想跑回执类任务的用户偏好。
+  - 幂等：外层 `TASK_COMPLETED` 或当日状态文件 `receipt_<tid>.attempts >= 1` 任一满足即跳过（每天最多 1 次）。
+
+### 6.5 当日状态文件与编排约定
+
+- `extra_native_tasks()` 调用顺序（相邻任务间 `sleep(2.0)`，方法内部另有低频等待）：
+  `pushSignIn` → `mallBrowse` → `liveStage61199` → `liveStage61244` → `taskCenter60546` → `taskCenter252` → `taskCenter60221` → `keplerInner60587` → `keplerInner61504` → `keplerInner61525` → `unionReceipt20040` → `unionReceipt20039`。
+- 返回值统一带 `ok`（全部子项 `ok` 为真）、`beforeCoin`/`afterCoin`/`deltaCoin`、`tasks`（每项带 `name`、`outerTaskId`（新任务）、`skipped`、`reason` 或 `result`、`deltaCoin`）。**所有返回值绝不包含 `taskToken`/`reportKey`/`taskIdentityToken`/`jumpLink`**，`main()` 输出前还会再过一次 `_redact`。
+- 状态文件路径：
+  - 环境变量 `KS_EXTRA_STATE_FILE` 指定时优先；
+  - 默认 `<os.path.dirname(abspath(data_dir))>/logs/daily_extra_state.json`（NAS 上即 `<BASE_DIR>/logs/daily_extra_state.json`）。
+- 状态结构：`{"date": "YYYY-MM-DD（北京时间 UTC+8）", "tasks": {"<key>": {"attempts": n, "ts": epoch_sec, "result": ..., "deltaCoin": ...}}}`。日期不等于北京时间今日时自动重置。写入用「同目录临时文件 + `os.replace`」原子替换并设 `0600` 权限；写失败静默降级到内存态（单次进程内仍不会重复）。
+- 与 NAS 编排器 `runner.py` 的关系：`daily_main` 步骤 4 执行 `['native-extra']`，`extra_light_main` 执行 `['extra']`（内部先跑 `native_extra`），因此只要更新 `ks_coins.py` 的 `extra_native_tasks()`，现有 NAS 定时任务（每天 08:12/19:47 `daily`、12:23/22:17 `extra-light`，crontab 无需改动）即可自动覆盖全部新增任务。
