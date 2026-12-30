@@ -5,7 +5,7 @@ display_name: 快手极速版签到/宝箱/视频红包/吃饭睡觉打卡领金
 description_zh: "自带 Unicorn SO 离线签名、最小 APK 与 H5 Jose VM（__NS_sig4），复用已有登录 token 纯 Python 完成快手极速版签到、宝箱、看视频红包、推送签到、浏览商城、吃饭补贴 4 餐与睡觉/起床打卡领金币，实测金币逐笔到账；不投币、不抽扣币转盘、不发短信。"
 description_en: "Self-contained offline Unicorn signers, minimal APK and H5 Jose VM (__NS_sig4) to run Kuaishou Nebula (Lite) sign-in, treasure box, video red-packet, push sign-in, mall browse, meal subsidy and sleep/wake coin rewards in pure Python with an existing login token; no SMS, no coin-staking or paid draws."
 metadata:
-  version: 1.1.0
+  version: 1.2.0
   tags:
     - kuaishou
     - nebula
@@ -74,6 +74,9 @@ agent_created: true
     - 推送签到：只领 `extParams.stagePrize` 中 `status==2` 的档位（`3`=已领、`4`=明天可领、`5`=未开启）。
     - 商城浏览：`taskStatus == 'TASK_COMPLETED'` 时跳过；否则动态读 `extParams.ztReportParams`（`krnReportUrl`、`taskId`、`subBizId`、`reportCount`）上报，不硬编码一次性 token。
     - 业务不可领码（`10001/10003/103511/130004/102001/102000/100422/100424`）视为非致命跳过，只有签名/链路错误（如 `result=50` 或模块异常）才令 `ok=False`。
+12. **连续打卡活动（`huge-sign-in`，外层 `60324`/`20243`）的 Kepler 任务上报用 `__NS_sig3` 签纯 JSON body，不走 `__NS_sig4`。** 已选品账号每日免费签到前 3 天分别得 **88 / 288 / 888** 金币（第 1 天实测 `totalCoin` `14307 → 14395` 精确 +88）。
+   - **流程**：`GET home`（带 `keplerVersion: 1` 等 `variables`）确认 `needSelectProduct=false` 且 `stage.todaySigned=false` → `POST task/list`（body 必带 `home.serverTimestamp`，否则 `150002`）取 `groupId` 与 `jumpType=="report"` 的签到任务 → `POST /rest/wd/ug/encourage/task/report?__NS_sig3=<$encode(body_str)>`（`body_str = {"reportCount":1,"groupId":8788,"taskId":519799}` 紧凑 JSON 原文，不拼 cookie 串、不拼 `__NS_sig4`，`Content-type: application/json`）。若服务端下发 `autoSignIn=true`，按前端逻辑改调 `POST autoSignIn` body `{}`。
+   - **红线**：绝不调 `selectProduct`（未选品直接跳过，不擅自绑新一轮奖品）、`reward`（30 天终极大奖）、`resume` / `pay` / `fastChannel/*`（付费补签/快速通道）、`immediateReward`、`turntable/*`（抽奖）。`task/list` 中也只认 `taskId==519799` 或标题含「签到/打卡」的 `jumpType=="report"` 项，每次运行最多 1 次写请求。
 
 ## 0. 前置准备（只需一次）
 

@@ -943,7 +943,7 @@ def build_parser():
     pw.add_argument('--no-claim', action='store_true', help='只上报观看时长，不上报后自动领取红包')
     sub.add_parser('claim-video', parents=[common], help='只领取当前已可领的视频红包节点')
     sub.add_parser('native-extra', parents=[common], help='扩展原生任务：推送签到领金币 + 浏览金币商城（纯 Python 无需 Node）')
-    sub.add_parser('h5-extra', parents=[common], help='扩展 H5 任务：吃饭补贴 4 餐 + 睡觉/起床打卡奖励（需本机 node 生成 __NS_sig4）')
+    sub.add_parser('h5-extra', parents=[common], help='扩展 H5 任务：吃饭补贴 4 餐 + 睡觉/起床打卡 + 连续打卡每日签到（需本机 node 生成签名）')
     sub.add_parser('extra', parents=[common], help='依次执行 native-extra 与 h5-extra（h5-extra 在无 node 时自动跳过）')
     return p
 

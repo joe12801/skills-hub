@@ -122,3 +122,27 @@ i = { sigCatVer: 1, ...getCookie(), ...getUrlSearchParams(url) }
 - `result == 50`：`签名验证失败` / 参数校验链路异常，属于签名实现或 Cookie/query 不一致故障，令 `ok=False` 以便调用方发现，**不要连续重试**。
 - `result == 10007`：登录态失效（`api_st` / `h5_st` 过期或被顶号），需在本人已登录环境重新获取并更新凭证文件，本技能绝不自动发短信重登。
 - Node 子进程回收：`run_h5_extra` 在 `finally` 中调用 `h5.close()` 终止 `node` worker；`JoseRunner` 启动后 `sleep(0.15)` 检测子进程是否提前退出（若提前退出抛出带 stderr 的异常），防止管道死等。
+
+### 4.5 连续打卡每日签到（`huge-sign-in`，外层 `60324`「前3天打卡得金币」/ `20243`「连续打卡 白拿好礼」）
+
+由 `h5_extra_tasks.run_huge_sign_in(nc, h5)` 实现，已并入 `run_h5_extra()`，因此 `h5-extra`、`extra`、`daily` 均会自动执行（幂等，已签仅 1 次只读 `home` 即跳过）。
+
+1. `GET /rest/ug-regular/hugeSignIn/home`（form GET，`__NS_sig4`），`variables` 必须含：
+   `{"keplerVersion": 1, "source": "extragift", "sourceToken": "", "bizToken": "", "taskToken": "", "productId": "", "timeStamp": "", "deliverOrderId": "", "eventTrackingTaskId": ""}`（缺 `keplerVersion` 报 `150010`）。
+2. 只读判断：
+   - `data.needSelectProduct == True` → 直接跳过（`need_select_product_skip_auto_bind`），绝不自动选品/绑定新周期奖品。
+   - `data.stage.todaySigned == True` → 直接跳过（`already_signed_today`）。
+3. 若 `data.autoSignIn == True` 且 `!autoSignInDone`：`POST /rest/ug-regular/hugeSignIn/autoSignIn`（`__NS_sig4`，JSON body `{}`）。
+4. 常规分支：
+   - `POST /rest/ug-regular/hugeSignIn/task/list`（`__NS_sig4`，JSON body `{"source":"extragift","serverTimestamp":<home的serverTimestamp>,"imei":"","oaid":"","idfa":"","selfReportParam":"{}"}`；漏 `serverTimestamp` 报 `150002 时间校验失败`）。
+   - 从返回 `data.groupId`（整数，当前 `8788`）与 `data.tasks` 中筛出未完成、`jumpType=="report"` 且（`taskId==519799` 或标题含「签到/打卡」）的唯一任务。
+   - 组包（键序固定，紧凑分隔符）：`{"reportCount":1,"groupId":<groupId>,"taskId":<taskId>}`，`body_str = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))`。
+   - 签名与请求（完全对齐官方 `HomePage` `Gt.REPORT` 执行器与 `taskModel` `pt().reportTask`）：
+     - `sig3 = h5.runner.sign(body_str)`（直接对 body 字符串调 Jose `$encode`，不拼 Cookie/query，不拼 `__NS_sig4`）。
+     - URL：`https://encourage.kuaishou.com/rest/wd/ug/encourage/task/report?__NS_sig3=<sig3>`（原样拼接，不追加 `sigCatVer`/`__NS_sig4`）。
+     - 头：`Content-type: application/json`（另带常规 `User-Agent`/`Origin`/`Referer`/`Cookie`）。
+     - 发唯一 1 次 POST，非 `result==1` 立即停手不换参重试。
+   - 实测返回 `{"result":1,"data":{"completedTimesChanged":true,"taskId":519799,...}}`，`totalCoin` `14307 → 14395`（+88），`home.stage.todaySigned` 变 `true`，`stageRewards["1"].amount` 变 `88`（第 2/3 天 `availableAmount` 分别为 `288`/`888`），外层 `60324`/`20243` 自动变为今日已完成。
+   - 前端 `window.fetch` 拦截器只注入 `kww` 头（来自 `kwfv1`/`kwpsec`），不追加 `__NS_sig4`；axios 拦截器检测到 query 已含 `__NS_sig3` 时直接放行（`if (i["__NS_sig3"]) return e`），所以 `__NS_sig3` 单独存在即为完整签名。
+
+**永久禁止调用**：`/rest/ug-regular/hugeSignIn/` 下的 `reward`、`selectProduct`、`resume`、`resume/assist`、`restore`、`abandon`、`pay/cancel`、`fastChannel/pay`、`fastChannel/cancelPay`、`immediateReward`、`bookProduct`、`turntable/draw`、`turntable/reward`。
