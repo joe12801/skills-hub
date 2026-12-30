@@ -1,17 +1,18 @@
 ---
 name: kuaishou-nebula-coins
-description: "快手极速版（com.kuaishou.nebula，productName=NEBULA）纯 Python 任务中心与 H5 活动领金币：本地 Unicorn 离线执行 libkwsgmain.so（__NS_sig3）、libksxgs.so（__NS_xfalcon）、libw.so（kas）并用本地 Node 跑 nebula_main.js 原生 Jose VM 生成 H5 __NS_sig4，复用本人已有登录 token（kuaishou.api_st / kuaishou.h5_st + api_client_salt）完成签到、宝箱、看视频红包、推送签到（60279）、浏览商城（61542）、吃饭补贴 4 餐（dish）、睡觉/起床（relax）、连续打卡签到（huge-sign-in），以及直播多阶段（61199/61244）、同城/短剧/直播挂件（60546/252/60221）、Kepler 内层直报（快影 60587/萌宠PK 61504/拆盲盒 61525）与收藏评论纯回执（20040/20039 零社区留痕），自动核对 totalCoin 真实到账并按日期状态文件幂等防重。SO、最小化 APK 与 Jose VM 脚本均随包携带，运行时不依赖手机、App 进程、ADB 或 Frida（H5 任务需 node，无 node 自动跳过）。当用户说「快手极速版签到」「快手领金币」「宝箱领金币」「看视频领金币」「快手吃饭补贴」「快手睡觉打卡」「快手直播领金币」「快手快影任务」「快手拆盲盒」「快手 __NS_sig4」「快手 sigForJsonBody」「快手 task/reward 10023」「快手签名验证失败 result=50」「复用快手 token 做任务」时使用。不适用：需要发送短信验证码或重新登录账号（本技能不含任何短信/登录接口）；快手主站 com.smile.gifmaker（前缀与签名常量体系不同，未验证）；伪造宝箱冷却计时（taskAppTimer）、伪造走路步数、投币瓜分/转盘抽奖/竞猜押注消耗本金、调用社区接口真实收藏评论留痕、第三方 App 下载回调或绕过滑块/人脸等强风控。"
+description: "快手极速版（com.kuaishou.nebula，productName=NEBULA）纯 Python 任务中心与 H5 活动领金币：本地 Unicorn 离线执行 libkwsgmain.so（__NS_sig3）、libksxgs.so（__NS_xfalcon）、libw.so（kas）并用本地 Node 跑 nebula_main.js 原生 Jose VM 生成 H5 __NS_sig4，复用本人已有登录 token（kuaishou.api_st / kuaishou.h5_st + api_client_salt）完成签到、宝箱、看视频红包、推送签到（60279）、浏览商城（61542）、吃饭补贴 4 餐（dish）、睡觉/起床（relax）、连续打卡签到（huge-sign-in），以及直播多阶段（61199/61244）、同城/短剧/直播挂件（60546/252/60221）、Kepler 内层直报（快影 60587/萌宠PK 61504/拆盲盒 61525）与收藏评论纯回执（20040/20039 零社区留痕），自动核对 totalCoin 真实到账并按日期状态文件幂等防重。SO、最小化 APK 与 Jose VM 脚本均随包携带，运行时不依赖手机、App 进程、ADB 或 Frida（H5 任务需 node，无 node 自动跳过）。当用户说「快手极速版签到」「快手领金币」「宝箱领金币」「看视频领金币」「快手吃饭补贴」「快手睡觉打卡」「快手直播领金币」「快手快影任务」「快手拆盲盒」「快手 __NS_sig4」「快手 sigForJsonBody」「快手 task/reward 10023」「快手签名验证失败 result=50」「复用快手 token 做任务」时使用。不适用：需要发送短信验证码登录（任务客户端 ks_coins.py 不含任何登录/短信接口；独立的指纹绑定工具 ks_fingerprint.py 仅提供基于已有 quickloginToken 的免短信 quickLogin/refreshQuickLoginToken 绑定子号虚拟指纹，绝不包含任何短信接口）；快手主站 com.smile.gifmaker（前缀与签名常量体系不同，未验证）；伪造宝箱冷却计时（taskAppTimer）、伪造走路步数、投币瓜分/转盘抽奖/竞猜押注消耗本金、调用社区接口真实收藏评论留痕、第三方 App 下载回调或绕过滑块/人脸等强风控。"
 display_name: 快手极速版签到/宝箱/视频红包/吃饭睡觉打卡/直播及日常任务领金币（纯Python离线签名）
 description_zh: "自带 Unicorn SO 离线签名、最小 APK 与 H5 Jose VM（__NS_sig4），复用已有登录 token 纯 Python 完成快手极速版签到、宝箱、看视频红包、推送签到、商城、吃饭睡觉打卡、连续打卡、直播多阶段、同城/短剧浏览、快影/萌宠PK/盲盒直报与收藏评论纯回执（零社区留痕）领金币，按日期状态文件幂等防重；不投币、不押注、不发短信。"
 description_en: "Self-contained offline Unicorn signers, minimal APK and H5 Jose VM (__NS_sig4) to run Kuaishou Nebula (Lite) sign-in, treasure box, video red-packet, push sign-in, mall, meal/sleep rewards, streak check-in, live stages, browse/Kepler tasks and receipt-only rewards in pure Python with an existing login token; date-scoped idempotency, no SMS, no staking/betting."
 metadata:
-  version: 1.4.0
+  version: 1.5.0
   tags:
     - kuaishou
     - nebula
     - unicorn
     - offline-sign
     - coins
+    - device-fingerprint
 agent_created: true
 ---
 
@@ -38,7 +39,7 @@ agent_created: true
 
 不适用：
 
-- 需要**短信验证码登录 / 重新登录拿 token** → 本技能刻意不包含 `login_client.py` 与任何 `send`/`verify` 接口，请先用已授权方式在本人设备/环境中取得 token 后再来复用
+- 需要**短信验证码登录 / 收验证码拿首个 token** → 本技能绝不包含任何短信发送/校验接口；子号若已有官方登录产出的 `quickloginToken`，可用 v1.5.0 独立指纹模块 `scripts/ks_fingerprint.py`（管理入口 `runner.py bind-fingerprint`）免短信绑定到新生成的独立虚拟设备指纹（详见 `references/device-fingerprint.md`）
 - 快手主站（`com.smile.gifmaker`）或极速版以外的 `kpn` 体系 → 接口前缀（`H`）与任务 ID 可能不同，未做兼容承诺
 - 想跳过真实等待直接刷观看时长，或伪造宝箱 `taskAppTimer` 冷却上报 → 不提供伪造计时，遇到 `200032` 退避应停止
 - 想**投币瓜分（`dividePrizePool/register`）、转盘抽奖（`drawChanceCount=0` 时扣币）、竞猜押注（`coinGuess/bet`）、查征信借款额度、绑卡、伪造走路步数（`walking/detail`）、直接调用社区接口真实收藏/评论作品留痕（`photo/collect/add` 等）** → 涉及本金损失、征信隐私或账号社区副作用，本技能明确不做（`20040`/`20039` 仅提供可选的纯回执上报，可用 `KS_DISABLE_RECEIPT_TASKS=1` 关闭）
@@ -60,7 +61,7 @@ agent_created: true
 5. **金币余额读 `data.accountInfo.totalCoin`；白天 `allCash`（现金）不涨是正常的。** 账户配置 `exchangeTips = "每日0点自动兑换成现金"`，金币先累计在 `totalCoin`，0 点自动兑换成现金。
    - **真实踩坑**：最初读 `data.totalCoin` 得到 `None`，误判「签到/看视频都没到账」；看 `accountInfo` 才找到真实字段是字符串型 `totalCoin`。同理领 86 金币弹窗提示「到账可能存在延迟」后立刻查余额还是旧值，隔几秒重查就是新值（封装里已带最多约 8 秒的短轮询确认）。
 
-6. **凭据绝不进仓库、绝不打印完整 token，严禁任何短信接口调用。** 数据目录里的 `login_tokens.json`、`login_cookies.json`、`login_device_profile.json` 只留本地，仓库只放 `assets/login_device_profile.example.json` 脱敏模板。
+6. **凭据绝不进仓库、绝不打印完整 token，严禁任何短信接口调用。** 数据目录里的 `login_tokens.json`、`login_cookies.json`、`login_device_profile.json` 只留本地，仓库只放 `assets/login_device_profile.example.json` 脱敏模板。独立的指纹绑定模块 `ks_fingerprint.py` 同样硬编码请求白名单（仅 `/rest/n/user/login/quickLogin` 与 `/rest/n/user/login/refreshQuickLoginToken`），遇到 `400023`/`error_url`/滑块/人脸验证立即停手绝不重试。
    - **真实踩坑**：Cookie 或异常堆栈直接打印会带出 `kuaishou.api_st`（约 318 字符）和 `kaw`。本脚本只在内存维护 Cookie 且**不写回磁盘**，所有输出 JSON 与异常信息经 `_redact()` 自动把 `api_st` / `api_client_salt` / `kaw` 替换为 `***`；写文档和日志同样遵守。
 
 7. **低频、按真实节奏调用，先只读判断状态再发写请求，遇风控码立即停止。** 签到已 `TASK_COMPLETED`、宝箱 `remainSeconds > 0`、视频红包无 `status==2` 节点时一律不发写请求。
@@ -101,7 +102,7 @@ agent_created: true
 
 ## 0. 前置准备（只需一次）
 
-安装 Python 依赖（不需要 `cryptography`，因为没有 RSA 短信登录逻辑）：
+安装 Python 依赖（不需要 `cryptography`：指纹绑定里的 RSA-2048 密钥生成、`SHA256withRSA` 签名与 X.509 公钥编码全部用纯标准库实现，且不发短信）：
 
 ```bash
 python -m pip install requests unicorn pyelftools
@@ -217,7 +218,7 @@ print(h5_extra_tasks.run_h5_extra(c))  # 吃饭补贴 4 餐 + 睡觉/起床领�
 
 - **宝箱第 2 个起不会纯靠离线等待解锁**：实测第 1 个宝箱领完后，下一个宝箱 `remainSeconds=360` 放置半小时以上仍不减少，`info` 中 `enableAppTimerReport=true` 表明冷却由客户端 `/rest/n/encourage/unionTask/taskAppTimer/report` 计时上报推进。本技能如实返回 `remainSeconds` 并跳过，**不伪造计时上报**。
 - **视频红包节点金额随进度推进**：节点 1（如 86 金币）领完后 `historyRedPacketCount` 增加，后续节点需继续观看攒进度到 `status == 2 (WAIT_AWARD)` 才能领；`claim_video_red_packets()` 每次领取前都重新拉取 `tasks` 计算 `rewardNodeIndex`，避免下标过期。
-- **token 失效**：`basicInfo` 若返回 `result=10007`（或未登录提示），说明 `api_st` 过期或被他端顶掉，需要在本人设备侧重新登录后更新 `login_tokens.json`；本技能不执行登录或短信重登。
+- **token 失效**：`basicInfo` 若返回 `result=10007`（或未登录提示），说明 `api_st` 过期或被他端顶掉。若该子号 `login_tokens.json` 里仍有有效 `quickloginToken`（v1.5.0 绑定后服务端通常也会下发轮换后的 `quickloginToken`），可在 NAS 上执行 `./run.sh rebind-token NAME` **保持该子号 `did`/`profile` 不变、免短信刷新 token**；否则需在本人设备侧重新登录后更新凭证。脚本绝不执行短信重登。
 - **手动调试签名器时不要 `2>/dev/null` 一把梭**：会连 Python traceback 一起吞掉（遇到 Exit 1 空输出）。本脚本已通过 `_silence_native()` 只对签名计算区间做 fd 级静默，其余异常都会以脱敏 JSON 正常输出到 stdout。
 - **吃饭补贴 / 睡觉起床的 `taskId` 与时段以服务端返回为准**：`dish` 按 `stageIndex` + `startTime/endTime` 动态判断（不要把某天的毫秒时间戳硬编码死），`relax` 的 `taskId` 从 `relax/detail` 动态读取（当前为 `20025`）。前端展示文案里的兜底时间（如“晚 22:00 睡觉，早 09:00 起床”）不一定等于服务端实际开关时间，一律以 `status` 为准。
 - **明确不纳入自动化的任务及原因**：
@@ -234,12 +235,14 @@ print(h5_extra_tasks.run_h5_extra(c))  # 吃饭补贴 4 餐 + 睡觉/起床领�
 
 ### 多账号补充铁律（v1.4.0 新增）
 
-16. **多号必须「一号一套真实环境导出的整套 profile + tokens + cookies」，绝不手改 `did` 拼旧 token，绝不共用 `did`/`egid`/`kaw`，绝不并发齐刷。**
-   - `profile.query_raw` 里的 `did`/`oDid`/`rdid`/`egid`/`mod` 与 `kaw` 深度参与 `sig`/`sig3`/`kas`/`__NStokensig` 及 H5 `signInput`，手改或跨机拼合必报 `result=50` 或触发环境风控；本技能只读不回写这些文件。
-   - 普通「应用分身/双开」很多未隔离底层 `ANDROID_ID`，导出的 `did`/`egid` 会撞车。必须用不同真机、云手机实例或确认 `did` 已隔离的模拟器独立实例分别由本人手动在官方 App 登录后导出三件套（`login_device_profile.json`、`login_tokens.json`、`login_cookies.json`），全程不在脚本里收发短信。
+16. **多号必须「一号一套自洽且经服务端绑定确认的 profile + tokens + cookies」，绝不只手改 `did` 拼旧 `api_st`，绝不共用个体 `did`/`egid`/`kaw`，绝不并发齐刷。**
+   - `profile.query_raw` 里的 `did`/`oDid`/`rdid`/`egid`/`mod` 与 `kaw` 深度参与 `sig`/`sig3`/`kas`/`__NStokensig` 及 H5 `signInput`，只改 `did` 配旧 `api_st` 必报 `result=50` 或触发环境风控；任务运行期只读不回写这些文件。
+   - **子号获取独立指纹的两条合规路线（二选一）**：
+     - 路线 A（真机/云手机导出）：不同真机、云手机实例或确认 `ANDROID_ID`/`did` 已隔离的模拟器独立实例分别由本人手动在官方 App 登录后导出三件套，走 `./run.sh init-account` 导入。普通「应用分身/双开」很多未隔离底层 `ANDROID_ID`，会撞车。
+     - 路线 B（v1.5.0 离线生成虚拟设备 + 免短信 `quickLogin` 绑定，推荐没有多余真机时）：用 `./run.sh bind-fingerprint NAME --from-dir <子号已有login_tokens所在目录> --model auto` 离线生成全新自洽设备 profile（新 `did`/`oDid`/`rdid`/`egid`/`mod`、`build_props`/`sys_props` 同步注入 Unicorn 签名器；官方默认 `kaw`、初始 `passport_account_image='R_I_N_I'`、移除 `pUid` 避免泄漏旧手机 preUserId 和旧机 `VIMG_` 加密指纹），再凭该**非主号子账号**已有的 `quickloginToken` 请求 `quickLogin` 让服务端在新指纹上签发绑定的 `api_st`/`salt`/`h5_st`。**绝不拿主号做绑定试验（代码已硬拦截），绝不发短信，遇 `400023`/滑块立即停手。** 成功后默认 `enabled=false`，用 `./run.sh set-enabled NAME on` 显式启用；日后 token 过期用 `./run.sh rebind-token NAME` 保持原 `did` 刷新。详细原理与实测边界见 `references/device-fingerprint.md`。
    - 每个号必须有独立的数据目录、当日状态文件（`KS_EXTRA_STATE_FILE`）、写锁、日志与（有条件时）独立出口代理（`KS_PROXY`），定时执行必须**串行 + 号间随机错峰**。技术上完全隔离指纹也不等于免疫平台关联（公网 IP、实名提现账户、行为相似度同样关键），详见 `references/multi-account.md`。
 
-## 4. NAS / Linux 定时部署与多账号编排（`deploy/nas/`，v1.4.0 升级多号支持）
+## 4. NAS / Linux 定时部署与多账号编排（`deploy/nas/`，v1.4.0 多号支持，v1.5.0 独立指纹绑定）
 
 Skill 包内 `deploy/nas/` 目录提供生产环境验证过的编排器与入口脚本（同时支持 NAS `<BASE_DIR>` 布局与 Skill 包内原位运行）：
 
@@ -254,4 +257,9 @@ Skill 包内 `deploy/nas/` 目录提供生产环境验证过的编排器与入�
     - `./run.sh accounts [--pretty]`：查看所有号（昵称、did 短哈希、脱敏代理出口、回执开关、错误/告警数）。
     - `./run.sh accounts-doctor [--pretty] [--fix-permissions]`：检测跨号设备指纹撞车（`did`/`oDid`/`rdid`/`egid`/`kaw`）、同一快手号重复导入（`user_id`/`api_st`）、`__NSWJ`/`h5_st` 缺失、socks 代理缺 PySocks、文件权限过宽；所有敏感值只给 SHA-256 短哈希。
     - `./run.sh init-account NAME --from-dir DIR [--proxy URL] [--note 备注] [--disable-receipt-tasks] [--disabled] [--force]`：一键建目录、导入凭证、收紧权限（700/600）、离线 `doctor` 与撞车比对（`--force` 覆盖前先自动备份）。
-- `deploy/nas/README.md` 与 `references/multi-account.md`：完整目录布局、crontab 模板、新号接入四步 SOP 与多号风控技术细节。
+    - **v1.5.0 独立指纹管理命令**（`scripts/ks_fingerprint.py` + `runner.py`）：
+      - `./run.sh gen-fingerprint [--list-models] [--model fuxi|auto|...] [--out FILE]`：纯离线生成/查看虚拟设备模板 profile（零网络）。
+      - `./run.sh bind-fingerprint NAME (--from-dir DIR | --tokens-file FILE) [--model auto] [--proxy URL] [--enabled] [--disable-receipt-tasks] [--force] [--no-refresh] [--no-verify]`：先用预检拦截主号 token、重复账号、目标已有凭证未加 `--force`、设备指纹撞车（全部零网络拦截）；预检通过后才发起免短信 `quickLogin`（最多 1 次刷新 + 1 次登录，风控即停不重试），成功才原子写入 `accounts/NAME/data/` 三件套并做离线 `doctor` + 只读 `status` 验证；任何验证失败自动 `enabled=false`，绑定失败零落盘。不加 `--enabled` 时绑定成功也不进 `--all` 定时。
+      - `./run.sh rebind-token NAME [--from-dir DIR | --tokens-file FILE] [--proxy URL] [--no-refresh]`：保持子号原 `profile` 与 `did` 完全不变（文件字节不动，只更新 tokens/cookies 并备份），用其自身 `quickloginToken` 免短信刷新 token；失败绝不删旧凭证，在线验证失败自动禁用。
+      - `./run.sh set-enabled NAME on|off`：纯本地开关子号 `enabled`（禁止操作 `default`）。
+- `deploy/nas/README.md`、`references/multi-account.md` 与 `references/device-fingerprint.md`：完整目录布局、crontab 模板、新号接入 SOP、独立虚拟设备指纹原理与多号风控技术细节。

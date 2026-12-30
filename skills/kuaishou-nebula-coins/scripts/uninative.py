@@ -1090,6 +1090,9 @@ class UnicornEnv:
             def spg(e):
                 key = e.cstr(e.arg(0))
                 props = {'ro.build.version.sdk': '30', 'ro.product.model': 'MI 9', 'ro.build.version.release': '11'}
+                extra = getattr(e, 'sys_props', None)
+                if extra:
+                    props.update(extra)
                 val = props.get(key, '')
                 if e.arg(1):
                     e.uc.mem_write(e.arg(1), val.encode() + b'\x00')

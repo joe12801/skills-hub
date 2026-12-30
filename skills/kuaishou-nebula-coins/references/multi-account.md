@@ -1,6 +1,6 @@
-# 多账号隔离、设备指纹与出口代理技术说明（v1.4.0）
+# 多账号隔离、设备指纹与出口代理技术说明（v1.5.0）
 
-本文记录多账号场景下的内部机制、为什么不能手搓指纹、环境隔离细节与风控边界，供二次开发与排障查阅。
+本文记录多账号场景下的内部机制、为什么不能只手改 `did`、环境隔离细节与风控边界，供二次开发与排障查阅。v1.5.0 新增的离线虚拟设备指纹生成与免短信 `quickLogin` 绑定完整细节另见 `references/device-fingerprint.md`。
 
 ## 1. 设备指纹与签名链的真实绑定关系
 
@@ -14,13 +14,17 @@
 
 由此得出两条硬约束：
 1. **不能手改 `did`/`egid`/`mod` 去伪造「新设备」配旧 `api_st`**：服务端下发的 `egid` 由快手设备指纹服务生成，`api_st` 在登录时绑定当时环境；且 `did`/`mod`/`egid` 都在签名参数 `pt` 与 H5 `signInput` 里。改了轻则 `result=50`，重则判环境异常。
-2. **离线模拟器 `kwsg_offline.py` 的 `Build.MODEL` 默认 `MI 9` 保持不变即可**：`libkwsgmain.so` 的 `atlas_sign` 是对 `path + sig` 做签名，`profile.query_raw` 里的 `mod`（32 位编码串）已作为参数参与 `sig`；当前生产环境 `mod` 同样不是明文 `MI 9`，与默认 `KwsgSigner(rooted=True)` 配合已被服务端正常验签。为不冒签名链回归风险，v1.4.0 **不修改** `kwsg_offline.py`，新机型接入后用只读 `status` 在线验证即可确认服务端认可。
+2. **离线签名器的机型属性与 `profile` 同步（v1.5.0 更新）**：
+   - v1.4.0 及以前 `kwsg_offline.py` 的 `Build.MODEL` 固定为 `MI 9`、`sys_props` 默认 `sdk=30/model=MI 9/release=11`，当时只跑真机导出的小米机型 profile，因此未改签名器。
+   - v1.5.0 引入多机型模板后，`KwsgSigner(rooted=True, build_props=bp, sys_props=sp)`、`XgsSigner(sys_props=sp)`、`KasSigner(sys_props=sp)` 与 `NebulaApiClient._ensure_signers()` 已支持**可选**从 `profile['build_props']` / `profile['sys_props']` 注入 `Build.MODEL/BRAND/DEVICE/FINGERPRINT/...` 与 `ro.build.version.*` 系统属性（`_KwsgJNI` 覆盖全部 17 个 Build 字段，`uninative.py` 的 `__system_property_get` 优先读实例级 `e.sys_props`）。
+   - **主号零回归保证**：主号或真机导出的旧 profile 若没有 `build_props` / `sys_props` 两个键，传入签名器的参数均为 `None`，走与历史版本逐字节一致的默认分支（基准回归用例：`KwsgSigner(rooted=True).atlas_sign('/rest/n/test'+'a'*32)` 恒定输出 `27364365044b60616f6f6c6db17c533cb630261c737e7066`）。
 
 ## 2. 为什么「普通应用分身」可能体检不合格
 
 `accounts-doctor` 按以下维度检测：
 - **账号维度**：`login_tokens.json` 的 `user.user_id`（与 `api_st` 双重兜底）——若两个目录 `user_id` 相同，报 `duplicate_account`（同一快手号重复导入）。
 - **设备维度**：`query_raw`（及 `common_form` 补充）的 `did`、`oDid`、`rdid`、`egid`，加上 profile 顶层的 `kaw`——任意一项在两个不同号间完全相同，报 `device_fingerprint_collision`。
+  - **`kaw` 唯一白名单例外（v1.5.0）**：官方默认兜底 `kaw`（`WeaponHI.g(Context)` 在本地 SP `z_y_x_a` 无缓存时返回的硬编码常量，`MDAgOGjoRLeHCT6xRdsOAngNH4RQOdDTY7WVEbnxKJqLVJUDnvV26jVwacDZJjYLO8UzN8PYNaiJslgA`）不计撞车。原因：全新设备在 Weapon SDK 尚未拉取个体加密 `kaw` 前，真机请求本来携带的就是这同一个官方默认常量；反而把两台不同真机导出的同一个体加密 `kaw`（`MDJ3...`）复制给多个号才是强关联。除该官方默认常量外，任何两个账号的其它 `kaw` 相同仍照常报 `device_fingerprint_collision`。
   - 很多国产 ROM 的「应用分身/双开」只换应用包名或用户 ID，底层 `ANDROID_ID`、`did` 未变，甚至 `egid`/`kaw` 也完全一致；用这种分身导出的两个号，在本工具的体检里会直接被判撞车。
   - 真正隔离的做法：不同真机、不同云手机实例，或明确为每个实例配置独立 `ANDROID_ID`/设备序列号并重新激活快手设备指纹服务（首次启动快手 App 生成独立 `egid` 后再登录对应账号）。
   - 体检报告对 `did`/`kaw` 只给 `sha256(salt|value)[:12]` 短哈希用于跨账号核对，绝不打印完整值；`user_name`（昵称）属于非密钥展示字段，方便用户辨认每个目录对应哪个号。
@@ -62,6 +66,6 @@
 ## 5. 行为层风控建议（代码已内建支持，配置取舍在用户）
 
 - **串行不并发**：`--all` 严格串行，账号之间默认随机 sleep `60~180` 秒（`--account-gap MIN,MAX` 可调，或 `account.json` 的 `account_jitter` 按号覆盖），杜绝多号同一秒齐发任务。建议每个号通过错峰或独立 cron 时间保持自然间隔，而非几十秒一模一样连续跑完。
-- **同一时刻不互踢**：`login_device_profile.json`、`login_tokens.json` 只读使用，Cookie 只在进程内存维护，不写回磁盘；多进程跑不同账号不会互相覆盖 token。但同一个号若在别处频繁手动重登，会把 NAS 上的 `api_st` 顶失效（触发 `10007`）。一旦出现 `10007`，编排器立即熔断该号后续写任务，需要用户在原登录环境手动重新登录后再更新凭证三件套，脚本绝不自动重登。
+- **同一时刻不互踢**：`login_device_profile.json`、`login_tokens.json` 只读使用，Cookie 只在进程内存维护，不写回磁盘；多进程跑不同账号不会互相覆盖 token。但同一个号若在别处频繁手动重登，会把 NAS 上的 `api_st` 顶失效（触发 `10007`）。一旦出现 `10007`，编排器立即熔断该号后续写任务。子号若持有有效 `quickloginToken`，可手动执行 `./run.sh rebind-token NAME` 在**不改变 `did`/`profile`** 的前提下免短信刷新 token（脚本绝不自动触发重登、绝不重试轰炸）；否则需在原登录环境重新登录后更新凭证三件套。
 - **高回报但敏感的任务按号开关**：直播多阶段（约 20 秒内连续上报 4 个累计时长阶段）与纯回执（`20040`/`20039`）在单号低频下已验证有效；多号矩阵若担心服务端策略收紧，可在个别号或全部子号的 `account.json` 设 `"disable_receipt_tasks": true`（或后续自行扩展开关），不把鸡蛋放在同一个行为特征里。
 - **实名与提现隔离**：金币每日 0 点自动兑换现金没问题，但提现接口（`137`）脚本永不触碰；多账号绑定同一微信/支付宝实名提现属于平台重点打击的关联维度，与设备指纹无关，需用户本人知悉。

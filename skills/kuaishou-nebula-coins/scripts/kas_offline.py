@@ -19,9 +19,11 @@ from jnienv import JNIRuntime
 class KasSigner:
     """离线 kas 计算器（单实例初始化一次后可连续多次计算）。"""
 
-    def __init__(self, so_path=None):
+    def __init__(self, so_path=None, sys_props=None):
         so_path = so_path or ks_paths.so_path('libw_fixed.so')
         self.e = UnicornEnv(verbose=False)
+        if sys_props:
+            self.e.sys_props = dict(sys_props)
         self.jni = JNIRuntime(self.e)
         self.e.jni = self.jni
         self.e.load_library(so_path, 'libw.so')

@@ -225,7 +225,14 @@ class NebulaApiClient:
                 from kwsg_offline import KwsgSigner
                 from xgs_offline import XgsSigner
                 from kas_offline import KasSigner
-                self._signers = (KwsgSigner(rooted=True), XgsSigner(), KasSigner())
+                prof = self.profile or {}
+                bp = prof.get('build_props') or None
+                sp = prof.get('sys_props') or None
+                self._signers = (
+                    KwsgSigner(rooted=True, build_props=bp, sys_props=sp),
+                    XgsSigner(sys_props=sp),
+                    KasSigner(sys_props=sp),
+                )
         return self._signers
 
     def _cookie_header(self):

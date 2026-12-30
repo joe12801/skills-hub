@@ -94,13 +94,15 @@ class _XgsJNI(JNIRuntime):
 class XgsSigner:
     """可复用的离线 __NS_xfalcon 签名器（单实例初始化一次后可连续多次签名）。"""
 
-    def __init__(self, so_path=None, apk_path=None):
+    def __init__(self, so_path=None, apk_path=None, sys_props=None):
         import ks_paths
         so_path = so_path or ks_paths.so_path('libksxgs.so')
         apk_path = apk_path or ks_paths.mini_apk_path()
 
         # 将两个内置 bitcode 直接预提取为虚拟文件，避免外部 zip 依赖顺序问题
         self.e = UnicornEnv(verbose=False)
+        if sys_props:
+            self.e.sys_props = dict(sys_props)
         self.e.apk_path = apk_path
         self.jni = _XgsJNI(self.e)
         self.e.jni = self.jni

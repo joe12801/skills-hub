@@ -30,6 +30,19 @@
                     [--disable-receipt-tasks] [--disabled] [--force]
                                                    # 创建 accounts/NAME 目录与 account.json、导入凭证并收紧权限、本地自检与撞车比对
 
+独立指纹与免短信凭证绑定管理命令（v1.5.0，绝不调用任何短信接口）：
+  run.sh gen-fingerprint [--list-models] [--model NAME] [--base-profile PATH] [--out PATH] [--force]
+                                                   # 纯离线生成全新自洽设备指纹 profile（新 did/oDid/rdid/egid/mod/build_props/sys_props）
+  run.sh bind-fingerprint NAME (--from-dir DIR | --tokens-file FILE) [--profile PATH] [--model NAME]
+                    [--proxy URL] [--note 备注] [--enabled] [--disable-receipt-tasks] [--force]
+                    [--no-refresh] [--no-verify]
+                                                   # 用全新独立指纹通过 quickLogin 免短信换取该子号新 api_st/salt/h5_st；
+                                                   # 默认 enabled=false，在线只读 status 验证通过后可配合 --enabled 或 set-enabled 启用
+  run.sh rebind-token NAME [--from-dir DIR | --tokens-file FILE] [--proxy URL] [--enabled] [--no-refresh] [--no-verify]
+                                                   # 沿用该子号【既有】设备指纹刷新 token（默认读该子号自己 login_tokens.json 里的 quickloginToken），
+                                                   # 适合 api_st 过期(10007)但 quickloginToken 未过期时免短信恢复，did 保持不变
+  run.sh set-enabled NAME on|off                    # 纯本地修改子账号 account.json 的 enabled 开关
+
 账号目录与隔离约定：
   默认主号：data_dir=<BASE_DIR>/data（或环境 KS_DATA_DIR），logs/state/lock 均在 <BASE_DIR> 下原位保留。
   子账号 acc：<BASE_DIR>/accounts/<acc>/ 下：
@@ -87,6 +100,11 @@ ACCOUNT_NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$')
 # 设备指纹字段（用于跨号查重，绝不输出原文）与展示哈希长度
 DEVICE_FP_FIELDS = ('did', 'oDid', 'rdid', 'egid', 'kaw')
 HASH_PREFIX_LEN = 12
+
+# WeaponHI.g(ctx) 官方硬编码兜底 kaw（公开常量，非个体密钥）：全新设备在 SP 未缓存前共用该值，
+# 多号使用独立指纹生成器时统一带此官方默认值不算设备撞车（kas 按各自 path+sig3+kaw 计算）。
+WEAPON_DEFAULT_KAW = 'MDAgOGjoRLeHCT6xRdsOAngNH4RQOdDTY7WVEbnxKJqLVJUDnvV26jVwacDZJjYLO8UzN8PYNaiJslgA'
+KAW_COLLISION_WHITELIST = frozenset({WEAPON_DEFAULT_KAW})
 
 
 # ---------------------------------------------------------------------------
@@ -933,7 +951,8 @@ def check_fingerprint_collisions(raw_list):
                 va, vb = a['_fp_raw'].get(k) or '', b['_fp_raw'].get(k) or ''
                 if va and vb and va == vb:
                     same_fields.append(k)
-            if a['_kaw_raw'] and b['_kaw_raw'] and a['_kaw_raw'] == b['_kaw_raw']:
+            if (a['_kaw_raw'] and b['_kaw_raw'] and a['_kaw_raw'] == b['_kaw_raw']
+                    and a['_kaw_raw'] not in KAW_COLLISION_WHITELIST):
                 same_fields.append('kaw')
             if same_fields:
                 collisions.append({
@@ -1166,6 +1185,526 @@ def cmd_init_account(argv):
 
 
 # ---------------------------------------------------------------------------
+# 独立设备指纹与免短信 quickLogin 绑定（v1.5.0；绝不包含任何短信接口）
+# ---------------------------------------------------------------------------
+
+def _get_fp_module():
+    scripts_dir = os.path.dirname(os.path.abspath(SCRIPT))
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import ks_fingerprint
+    return ks_fingerprint
+
+
+def _fp_gen_call(base_profile, template):
+    """薄封装便于单测离线替换（自身零网络）。"""
+    return _get_fp_module().generate_profile(base_profile, template=template)
+
+
+def _fp_bind_call(profile, tokens, cookies, proxy, refresh):
+    """薄封装便于单测离线 mock；真实实现只发 quickLogin / refreshQuickLoginToken，绝不发短信。"""
+    return _get_fp_module().bind_with_quicklogin(
+        profile, tokens, cookies=cookies, proxy=proxy, refresh=refresh)
+
+
+def _parse_kv_argv(argv, value_flags, bool_flags):
+    opts = {k: None for k in value_flags}
+    for b in bool_flags:
+        opts[b] = False
+    pos = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        matched = False
+        if a.startswith('--') and '=' in a:
+            k, v = a[2:].split('=', 1)
+            if k in value_flags:
+                opts[k] = v
+                matched = True
+            elif k in bool_flags:
+                opts[k] = v.strip().lower() not in ('0', 'false', 'no', 'off')
+                matched = True
+        elif a.startswith('--'):
+            k = a[2:]
+            if k in value_flags:
+                if i + 1 >= len(argv):
+                    raise SystemExit('参数 --%s 缺少值' % k)
+                opts[k] = argv[i + 1]
+                i += 1
+                matched = True
+            elif k in bool_flags:
+                opts[k] = True
+                matched = True
+        if matched:
+            i += 1
+        elif a.startswith('-'):
+            raise SystemExit('未知参数: %s' % a)
+        else:
+            pos.append(a)
+            i += 1
+    return pos, opts
+
+
+def _resolve_positional_account_name(pos, router_accounts):
+    names = list(pos or [])
+    if not names and len(router_accounts or []) == 1:
+        names = list(router_accounts)
+    if len(names) != 1:
+        raise SystemExit('请指定唯一账号名（如 ./run.sh bind-fingerprint acc2 ...）')
+    name = names[0]
+    if name == DEFAULT_ACCOUNT:
+        raise SystemExit('default 为内置主号（<BASE_DIR>/data），为保护主号任务禁止对其执行该操作')
+    if not ACCOUNT_NAME_RE.match(name or ''):
+        raise SystemExit('非法账号名 %r（只允许字母/数字开头，字母数字_-，长度 1~32）' % name)
+    return name
+
+
+def _resolve_base_profile(explicit_path=None):
+    candidates = []
+    if explicit_path:
+        candidates.append(os.path.abspath(explicit_path))
+    else:
+        candidates.append(os.path.join(Account(DEFAULT_ACCOUNT).data_dir, 'login_device_profile.json'))
+        candidates.append(os.path.join(BASE_DIR, 'assets', 'login_device_profile.example.json'))
+        skill_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(SCRIPT)), '..'))
+        candidates.append(os.path.join(skill_root, 'assets', 'login_device_profile.example.json'))
+    for p in candidates:
+        if p and os.path.isfile(p):
+            obj = _read_json_safe(p)
+            if isinstance(obj, dict) and obj.get('query_raw') and obj.get('common_form'):
+                return obj, p
+    raise SystemExit('未找到可用基准 login_device_profile.json（可用 --base-profile 显式指定）')
+
+
+def _collect_existing_identity_index(exclude_name=None):
+    """收集已有账号（默认排除 exclude_name 自身）的 uid/api_st/设备指纹，用于防重复导入与撞车预检。"""
+    uids = {}
+    sts = {}
+    fp_vals = {'did': {}, 'oDid': {}, 'rdid': {}, 'egid': {}}
+    for n in [DEFAULT_ACCOUNT] + list_subaccount_names():
+        if exclude_name is not None and n == exclude_name:
+            continue
+        try:
+            a = Account(n)
+        except ValueError:
+            continue
+        tok = _read_json_safe(os.path.join(a.data_dir, 'login_tokens.json'))
+        if isinstance(tok, dict):
+            uo = tok.get('user') if isinstance(tok.get('user'), dict) else {}
+            uid = uo.get('user_id')
+            if uid is not None and str(uid) != '':
+                uids[str(uid)] = n
+            st = tok.get('kuaishou.api_st')
+            if st:
+                sts[str(st)] = n
+        prof = _read_json_safe(os.path.join(a.data_dir, 'login_device_profile.json'))
+        if isinstance(prof, dict):
+            q = {}
+            for k, v in urllib.parse.parse_qsl(str(prof.get('query_raw') or ''), keep_blank_values=True):
+                q[str(k)] = str(v)
+            for fk in fp_vals:
+                val = q.get(fk)
+                if val:
+                    fp_vals[fk][val] = n
+    return {'uids': uids, 'sts': sts, 'fp': fp_vals}
+
+
+def _verify_bound_account(acct, verify_online=True):
+    env = acct.build_env()
+    rc, d = run_ks(['doctor'], acct, env, timeout=180)
+    od = {
+        'rc': rc,
+        'ok': bool(isinstance(d, dict) and d.get('ok')),
+        'offlineSignersWork': bool(isinstance(d, dict) and (d.get('checks') or {}).get('offlineSignersWork')),
+        'credentialsReady': bool(isinstance(d, dict) and d.get('credentialsReady')),
+        'hasH5St': bool(isinstance(d, dict) and (d.get('credentials') or {}).get('hasH5St')),
+        'networkRequestsSent': d.get('networkRequestsSent') if isinstance(d, dict) else None,
+    }
+    offline_ok = bool(od['ok'] and od['offlineSignersWork'] and od['credentialsReady']
+                      and od['networkRequestsSent'] == 0)
+
+    online = {'checked': False, 'writeRequestsSent': 0}
+    online_ok = True
+    if verify_online:
+        rc2, d2 = run_ks(['status'], acct, env, timeout=150)
+        auth_exp = is_auth_expired_result(d2)
+        st_ok = bool(rc2 == 0 and isinstance(d2, dict) and d2.get('ok', True) is not False and not auth_exp)
+        online_ok = st_ok
+        online = {
+            'checked': True,
+            'ok': st_ok,
+            'rc': rc2,
+            'totalCoin': (d2.get('account') or {}).get('totalCoin') if isinstance(d2, dict) else None,
+            'allCash': (d2.get('account') or {}).get('allCash') if isinstance(d2, dict) else None,
+            'authExpired': auth_exp,
+            'error': (d2.get('error') if isinstance(d2, dict) and not st_ok else None),
+            'message': (mask_proxy_password_in_text(str(d2.get('message'))[:200], acct.effective_proxy())
+                        if isinstance(d2, dict) and d2.get('message') and not st_ok else None),
+            'readonlyStatusOnly': True,
+            'writeRequestsSent': 0,
+        }
+    return {
+        'offlineOk': offline_ok,
+        'onlineOk': online_ok if verify_online else None,
+        'overallOk': bool(offline_ok and (online_ok if verify_online else True)),
+        'offlineDoctor': od,
+        'onlineStatus': online,
+    }
+
+
+def _write_account_json(acct, cfg):
+    os.makedirs(os.path.dirname(os.path.abspath(acct.config_path)), exist_ok=True)
+    with open(acct.config_path, 'w', encoding='utf-8') as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=2)
+    _chmod_safe(acct.config_path, 0o600)
+
+
+def cmd_set_enabled(argv, router_accounts=None):
+    pos, _opts = _parse_kv_argv(argv, (), ())
+    # pos 形如 [NAME, on|off]
+    if len(pos) != 2 and len(router_accounts or []) == 1 and len(pos) == 1:
+        pos = [router_accounts[0], pos[0]]
+    if len(pos) != 2:
+        raise SystemExit('用法: run.sh set-enabled NAME on|off（仅子号）')
+    name, state = pos[0], pos[1].strip().lower()
+    if name == DEFAULT_ACCOUNT or not ACCOUNT_NAME_RE.match(name):
+        raise SystemExit('set-enabled 仅支持合法子账号名（不允许 default）')
+    if state not in ('on', 'off', 'true', 'false', '1', '0'):
+        raise SystemExit('state 仅支持 on 或 off')
+    val = state in ('on', 'true', '1')
+    acct = Account(name)
+    cfg = _read_json_safe(acct.config_path)
+    cfg = dict(cfg) if isinstance(cfg, dict) else {}
+    cfg['enabled'] = val
+    _write_account_json(acct, cfg)
+    print(json.dumps({'ok': True, 'account': name, 'enabled': val, 'configPath': acct.config_path,
+                      'note': '立即生效于后续 --all 调度（正在运行中的批次不中断）'}, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_gen_fingerprint(argv):
+    pos, opts = _parse_kv_argv(argv, ('model', 'base-profile', 'out'), ('force', 'list-models'))
+    if pos:
+        raise SystemExit('gen-fingerprint 不接收位置参数，请用 --model / --out / --base-profile 等选项')
+    fp_mod = _get_fp_module()
+    if opts['list-models']:
+        print(json.dumps({'ok': True, 'networkRequestsSent': 0, 'templates': fp_mod.list_templates()},
+                         ensure_ascii=False, indent=2))
+        return 0
+    base, base_path = _resolve_base_profile(opts['base-profile'])
+    prof = _fp_gen_call(base, opts['model'] or 'auto')
+    fv = fp_mod.extract_fp_values(prof)
+    out_path = os.path.abspath(opts['out']) if opts['out'] else None
+    if out_path:
+        if os.path.isfile(out_path) and not opts['force']:
+            raise SystemExit('输出文件已存在（如需覆盖请加 --force）: %s' % out_path)
+        fp_mod._atomic_write_json(out_path, prof, 0o600)
+    summary = {
+        'ok': True,
+        'networkRequestsSent': 0,
+        'baseProfileUsed': base_path,
+        'template': (prof.get('fingerprint_meta') or {}).get('template') or opts['model'],
+        'mod': fv['mod'],
+        'out': out_path,
+        'profileWritten': bool(out_path),
+        'fingerprintsHash': {k: short_hash(v, 'fp:' + k) for k, v in fv.items() if k != 'mod'},
+        'kawMode': 'weapon_official_default',
+    }
+    if not out_path:
+        summary['profile'] = prof  # 仅含新生成的公开设备参数与官方默认 kaw，无任何账号 token
+        summary['hint'] = '未指定 --out，完整新 profile 见 profile 字段；也可指定 --out 直接写入文件（0600）'
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _target_has_tokens(acct):
+    return (os.path.isfile(os.path.join(acct.data_dir, 'login_tokens.json'))
+            or os.path.isfile(os.path.join(acct.root_dir, 'login_tokens.json')))
+
+
+def cmd_bind_fingerprint(argv, router_accounts=None):
+    value_flags = ('from-dir', 'tokens-file', 'profile', 'model', 'base-profile', 'proxy', 'note')
+    bool_flags = ('enabled', 'disable-receipt-tasks', 'force', 'no-refresh', 'no-verify')
+    pos, opts = _parse_kv_argv(argv, value_flags, bool_flags)
+    name = _resolve_positional_account_name(pos, router_accounts)
+    fp_mod = _get_fp_module()
+
+    from_dir = os.path.abspath(opts['from-dir']) if opts['from-dir'] else None
+    tokens_file = os.path.abspath(opts['tokens-file']) if opts['tokens-file'] else None
+    toks, tok_path = fp_mod.load_source_tokens(from_dir=from_dir, tokens_path=tokens_file)
+    if toks is None:
+        print(json.dumps({'ok': False, 'stage': 'precheck', 'networkRequestsSent': 0, 'smsSent': False,
+                          'error': '源 login_tokens.json 不存在或不可读: %s' % tok_path}, ensure_ascii=False, indent=2))
+        return 2
+    source_cookies = fp_mod.load_source_cookies(from_dir=from_dir)
+
+    uo = toks.get('user') if isinstance(toks.get('user'), dict) else {}
+    src_uid = str(uo.get('user_id') or toks.get('uid') or '').strip()
+    src_st = str(toks.get('kuaishou.api_st') or '').strip()
+    acct = Account(name)
+
+    # 预检 1：目标已有凭证时必须显式 --force（在网络请求之前拦截，避免白消耗一次登录请求）
+    if _target_has_tokens(acct) and not opts['force']:
+        print(json.dumps({
+            'ok': False, 'stage': 'precheck', 'networkRequestsSent': 0, 'smsSent': False,
+            'error': '子号 %s 已存在 login_tokens.json；确认要绑定全新指纹覆盖请加 --force（覆盖前会自动备份）' % name,
+        }, ensure_ascii=False, indent=2))
+        return 2
+
+    # 预检 2：源凭证 user_id 归属检查 —— 严禁拿主号或别的子号 token 来绑定
+    idx = _collect_existing_identity_index(exclude_name=name)
+    if src_uid and src_uid in idx['uids']:
+        owner = idx['uids'][src_uid]
+        msg = ('该凭证属于内置主号 default（user_id 与主号相同），禁止绑定为子号以免顶掉/重复导入主号；'
+               '请提供其它子号本人的 quickloginToken 凭证')
+        if owner != DEFAULT_ACCOUNT:
+            msg = '该源凭证的 user_id 已属于已有子号 %s，拒绝重复绑定到 %s（同一快手号多目录重复运行会被判撞车）' % (owner, name)
+        print(json.dumps({
+            'ok': False, 'stage': 'precheck', 'networkRequestsSent': 0, 'smsSent': False,
+            'error': msg, 'conflictAccount': owner, 'uidHash': short_hash(src_uid, 'uid'),
+        }, ensure_ascii=False, indent=2))
+        return 2
+    if src_st and src_st in idx['sts']:
+        print(json.dumps({
+            'ok': False, 'stage': 'precheck', 'networkRequestsSent': 0, 'smsSent': False,
+            'error': '源 api_st 与已有账号 %s 完全相同，拒绝重复导入' % idx['sts'][src_st],
+        }, ensure_ascii=False, indent=2))
+        return 2
+
+    # 构造新设备 profile（默认现场生成全新指纹；--profile 则使用指定 profile）
+    profile_source = None
+    base_path = None
+    if opts['profile']:
+        ppath = os.path.abspath(opts['profile'])
+        prof = _read_json_safe(ppath)
+        if not isinstance(prof, dict) or not prof.get('query_raw') or prof.get('common_form') is None:
+            print(json.dumps({'ok': False, 'stage': 'precheck', 'networkRequestsSent': 0,
+                              'error': '--profile 文件无效: %s' % ppath}, ensure_ascii=False, indent=2))
+            return 2
+        profile_source = ppath
+    else:
+        base_prof, base_path = _resolve_base_profile(opts['base-profile'])
+        prof = _fp_gen_call(base_prof, opts['model'] or 'auto')
+        profile_source = 'generated:' + str((prof.get('fingerprint_meta') or {}).get('template') or 'auto')
+
+    # 预检 3：设备指纹撞车检查（did/oDid/rdid/egid；官方默认 kaw 已在体检白名单）
+    fv = fp_mod.extract_fp_values(prof)
+    if not fv['did'] or not fv['egid'] or not fv['kaw']:
+        print(json.dumps({'ok': False, 'stage': 'precheck', 'networkRequestsSent': 0,
+                          'error': '新 profile 缺少 did/egid/kaw，拒绝发起登录'}, ensure_ascii=False, indent=2))
+        return 2
+    for fk in ('did', 'oDid', 'rdid', 'egid'):
+        val = fv.get(fk)
+        if val and val in idx['fp'].get(fk, {}):
+            print(json.dumps({
+                'ok': False, 'stage': 'precheck', 'networkRequestsSent': 0, 'smsSent': False,
+                'error': 'profile 的 %s 与已有账号 %s 撞车，拒绝绑定（请重新 gen-fingerprint）' % (fk, idx['fp'][fk][val]),
+            }, ensure_ascii=False, indent=2))
+            return 2
+
+    # 绑定出口代理：显式 --proxy 优先；其次沿用该账号 account.json 已配置的代理；默认 direct 直连
+    if opts['proxy'] is not None:
+        bind_proxy = opts['proxy']
+    else:
+        bind_proxy = acct.effective_proxy() or 'direct'
+
+    res = _fp_bind_call(prof, toks, source_cookies, bind_proxy, not opts['no-refresh'])
+    pub_bind = fp_mod.public_view(res)
+    if not res.get('ok'):
+        print(json.dumps({
+            'ok': False, 'account': name, 'bind': pub_bind,
+            'credentialsWritten': False, 'accountJsonWritten': False,
+            'smsSent': False, 'networkWriteRequestsSent': 0,
+        }, ensure_ascii=False, indent=2))
+        return 2
+
+    # 绑定成功才落盘（标准 accounts/<NAME>/data/ 布局，自动备份旧文件、0600）
+    target_data = os.path.join(acct.root_dir, 'data')
+    try:
+        save_info = fp_mod.save_bound_artifacts(
+            target_data, res, overwrite=True, backup=True, target_root_dir=acct.root_dir, include_profile=True)
+    except Exception as e:
+        print(json.dumps({'ok': False, 'account': name, 'bind': pub_bind, 'credentialsWritten': False,
+                          'error': '凭证落盘失败: %s' % sanitize_save_err(e)}, ensure_ascii=False, indent=2))
+        return 2
+
+    fresh_acct = Account(name)
+    cfg = _read_json_safe(fresh_acct.config_path)
+    cfg = dict(cfg) if isinstance(cfg, dict) else {}
+    cfg['enabled'] = bool(opts['enabled'])
+    if opts['note'] is not None:
+        cfg['note'] = opts['note']
+    elif not cfg.get('note'):
+        cfg['note'] = '独立指纹(%s)' % ((prof.get('fingerprint_meta') or {}).get('template') or 'custom')
+    if opts['proxy'] is not None:
+        cfg['proxy'] = opts['proxy']
+    if opts['disable-receipt-tasks'] or 'disable_receipt_tasks' not in cfg:
+        cfg['disable_receipt_tasks'] = bool(opts['disable-receipt-tasks'])
+    cfg['fingerprintTemplate'] = (prof.get('fingerprint_meta') or {}).get('template') or 'custom'
+    cfg['bindMethod'] = 'quickLogin'
+    cfg['lastBindAt'] = int(time.time())
+    _write_account_json(fresh_acct, cfg)
+
+    fresh_acct = Account(name)  # 重新加载配置使 proxy/enabled 等立即反映到验证子进程环境
+    ver = _verify_bound_account(fresh_acct, verify_online=not opts['no-verify'])
+    if not ver['overallOk']:
+        cfg['enabled'] = False
+        _write_account_json(fresh_acct, cfg)
+
+    full_rep = collect_accounts_report(fix_permissions=True)
+    related_collisions = [c for c in full_rep['collisions'] if name in c.get('accounts', [])]
+    my_pub = next((a for a in full_rep['accounts'] if a['account'] == name), None)
+    if related_collisions:
+        cfg['enabled'] = False
+        _write_account_json(fresh_acct, cfg)
+        my_pub = next((a for a in collect_accounts_report(fix_permissions=False)['accounts'] if a['account'] == name), my_pub)
+
+    overall_ok = bool(ver['overallOk'] and not related_collisions)
+    out = {
+        'ok': overall_ok,
+        'account': name,
+        'accountDir': fresh_acct.root_dir,
+        'dataDir': fresh_acct.data_dir,
+        'profileSource': profile_source,
+        'baseProfileUsed': base_path,
+        'bind': pub_bind,
+        'saved': save_info,
+        'config': {k: (mask_proxy_url(v) if k == 'proxy' and v else v) for k, v in cfg.items()},
+        'verification': ver,
+        'fingerprintCollisionsWithOtherAccounts': related_collisions,
+        'accountInfo': my_pub,
+        'smsSent': False,
+        'networkWriteRequestsSent': 0,
+        'nextSteps': [
+            'enable 状态说明：%s' % (
+                '已启用 enabled=true（已纳入 --all 多号串行调度）' if cfg.get('enabled')
+                else '当前 enabled=false（安全默认）；验证通过后执行 ./run.sh set-enabled %s on 或下次绑定加 --enabled' % name),
+            '查看体检：./run.sh accounts-doctor --pretty',
+            '单号手动跑一趟日常任务：./run.sh --account %s daily --rounds 5' % name,
+            '未来 api_st 过期(10007)但 quickloginToken 未过期时：./run.sh rebind-token %s（沿用同一指纹免短信刷新）' % name,
+        ],
+    }
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0 if overall_ok else 2
+
+
+def sanitize_save_err(e):
+    return ('%s' % type(e).__name__)[:60]
+
+
+def cmd_rebind_token(argv, router_accounts=None):
+    """沿用子号既有 login_device_profile.json（did/egid/mod/kaw 不变）免短信刷新登录 token。"""
+    value_flags = ('from-dir', 'tokens-file', 'proxy')
+    bool_flags = ('enabled', 'no-refresh', 'no-verify')
+    pos, opts = _parse_kv_argv(argv, value_flags, bool_flags)
+    name = _resolve_positional_account_name(pos, router_accounts)
+    fp_mod = _get_fp_module()
+
+    acct = Account(name)
+    prof_path = os.path.join(acct.data_dir, 'login_device_profile.json')
+    tok_path_local = os.path.join(acct.data_dir, 'login_tokens.json')
+    if not os.path.isfile(prof_path) or not os.path.isfile(tok_path_local):
+        print(json.dumps({'ok': False, 'stage': 'precheck', 'networkRequestsSent': 0,
+                          'error': '子号 %s 尚无既有 profile/login_tokens.json（首次绑定请用 bind-fingerprint）' % name},
+                         ensure_ascii=False, indent=2))
+        return 2
+    old_prof = _read_json_safe(prof_path)
+    old_toks = _read_json_safe(tok_path_local)
+    if not isinstance(old_prof, dict) or not isinstance(old_toks, dict):
+        print(json.dumps({'ok': False, 'stage': 'precheck', 'networkRequestsSent': 0,
+                          'error': '既有 profile 或 login_tokens.json 损坏，拒绝操作'}, ensure_ascii=False, indent=2))
+        return 2
+
+    if opts['from-dir'] or opts['tokens-file']:
+        from_dir = os.path.abspath(opts['from-dir']) if opts['from-dir'] else None
+        tokens_file = os.path.abspath(opts['tokens-file']) if opts['tokens-file'] else None
+        toks, src_path = fp_mod.load_source_tokens(from_dir=from_dir, tokens_path=tokens_file)
+        source_cookies = fp_mod.load_source_cookies(from_dir=from_dir)
+        if toks is None:
+            print(json.dumps({'ok': False, 'stage': 'precheck', 'networkRequestsSent': 0,
+                              'error': '指定源 login_tokens.json 不可读: %s' % src_path}, ensure_ascii=False, indent=2))
+            return 2
+    else:
+        toks = old_toks
+        source_cookies = fp_mod.load_source_cookies(from_dir=acct.data_dir)
+
+    uo_new = toks.get('user') if isinstance(toks.get('user'), dict) else {}
+    uo_old = old_toks.get('user') if isinstance(old_toks.get('user'), dict) else {}
+    new_uid = str(uo_new.get('user_id') or toks.get('uid') or '').strip()
+    old_uid = str(uo_old.get('user_id') or '').strip()
+    if new_uid and old_uid and new_uid != old_uid:
+        print(json.dumps({'ok': False, 'stage': 'precheck', 'networkRequestsSent': 0, 'smsSent': False,
+                          'error': '源凭证 user_id 与该子号原有 user_id 不一致，拒绝换错账号'}, ensure_ascii=False, indent=2))
+        return 2
+    if new_uid:
+        idx = _collect_existing_identity_index(exclude_name=name)
+        if new_uid in idx['uids']:
+            print(json.dumps({'ok': False, 'stage': 'precheck', 'networkRequestsSent': 0, 'smsSent': False,
+                              'error': '源凭证已属于另一账号 %s，拒绝重复绑定' % idx['uids'][new_uid]},
+                             ensure_ascii=False, indent=2))
+            return 2
+
+    bind_proxy = opts['proxy'] if opts['proxy'] is not None else (acct.effective_proxy() or 'direct')
+    did_hash_before = short_hash(fp_mod.extract_fp_values(old_prof)['did'], 'fp:did')
+
+    # 关键：传入 old_prof 本身（同一台虚拟设备刷新 token，did/egid/mod/build_props/kaw 全部保持原样）
+    res = _fp_bind_call(old_prof, toks, source_cookies, bind_proxy, not opts['no-refresh'])
+    pub_bind = fp_mod.public_view(res)
+    if not res.get('ok'):
+        print(json.dumps({
+            'ok': False, 'account': name, 'bind': pub_bind,
+            'credentialsWritten': False, 'didUnchanged': True,
+            'smsSent': False,
+        }, ensure_ascii=False, indent=2))
+        return 2
+
+    try:
+        save_info = fp_mod.save_bound_artifacts(
+            acct.data_dir, res, overwrite=True, backup=True, target_root_dir=acct.root_dir, include_profile=False)
+    except Exception as e:
+        print(json.dumps({'ok': False, 'account': name, 'bind': pub_bind, 'credentialsWritten': False,
+                          'error': '凭证落盘失败: %s' % sanitize_save_err(e)}, ensure_ascii=False, indent=2))
+        return 2
+
+    after_prof = _read_json_safe(prof_path)
+    did_hash_after = short_hash(fp_mod.extract_fp_values(after_prof)['did'], 'fp:did')
+
+    prev_cfg = _read_json_safe(acct.config_path)
+    prev_cfg = dict(prev_cfg) if isinstance(prev_cfg, dict) else {}
+    desired_enabled = bool(opts['enabled']) if opts['enabled'] else bool(prev_cfg.get('enabled', True))
+    prev_cfg['enabled'] = desired_enabled
+    if opts['proxy'] is not None:
+        prev_cfg['proxy'] = opts['proxy']
+    prev_cfg['lastRebindTokenAt'] = int(time.time())
+    _write_account_json(acct, prev_cfg)
+
+    fresh_acct = Account(name)
+    ver = _verify_bound_account(fresh_acct, verify_online=not opts['no-verify'])
+    final_enabled = desired_enabled if ver['overallOk'] else False
+    if prev_cfg.get('enabled') != final_enabled:
+        prev_cfg['enabled'] = final_enabled
+        _write_account_json(fresh_acct, prev_cfg)
+
+    out = {
+        'ok': bool(ver['overallOk']),
+        'account': name,
+        'bind': pub_bind,
+        'saved': save_info,
+        'didUnchanged': did_hash_before == did_hash_after and did_hash_before is not None,
+        'didHash': did_hash_after,
+        'enabled': final_enabled,
+        'verification': ver,
+        'smsSent': False,
+        'networkWriteRequestsSent': 0,
+        'note': '本次沿用该子号既有设备指纹刷新 token（未改 did/egid/mod）；若提示 quickloginToken 已过期，需用该子号最新凭证 --from-dir 或重新授权登录',
+    }
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0 if out['ok'] else 2
+
+
+
+
+# ---------------------------------------------------------------------------
 # 执行调度（单号原生输出 / 多号串行错峰汇总）
 # ---------------------------------------------------------------------------
 
@@ -1366,6 +1905,14 @@ def main():
         return 0 if rep['ok'] else 2
     if cmd == 'init-account':
         return cmd_init_account(sub_argv)
+    if cmd == 'gen-fingerprint':
+        return cmd_gen_fingerprint(sub_argv)
+    if cmd == 'bind-fingerprint':
+        return cmd_bind_fingerprint(sub_argv, router_accounts=opts['accounts'])
+    if cmd == 'rebind-token':
+        return cmd_rebind_token(sub_argv, router_accounts=opts['accounts'])
+    if cmd == 'set-enabled':
+        return cmd_set_enabled(sub_argv, router_accounts=opts['accounts'])
 
     accts, is_multi = resolve_target_accounts(opts)
     if not accts:

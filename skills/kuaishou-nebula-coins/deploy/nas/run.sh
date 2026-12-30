@@ -15,6 +15,10 @@
 #   ./run.sh accounts [--pretty]                   # 账号列表（脱敏）
 #   ./run.sh accounts-doctor [--pretty] [--fix-permissions]   # 指纹撞车/凭证/权限体检（零网络）
 #   ./run.sh init-account acc2 --from-dir /path/to/dir --proxy http://127.0.0.1:7891
+#   ./run.sh gen-fingerprint --model fuxi --out /tmp/fp.json    # 纯离线生成独立设备指纹（零网络）
+#   ./run.sh bind-fingerprint acc2 --from-dir /path/with/ql --model fuxi [--enabled]
+#                                                            # 用新指纹走 quickLogin 免短信绑定子号（绝不发短信）
+#   ./run.sh rebind-token acc2 [--enabled]                    # 沿用该子号既有指纹免短信刷新过期 token
 #
 # 锁说明：单实例互斥锁由 runner.py 按「账号粒度」持有（仅写任务加锁；status/doctor 只读不加锁），
 # 避免多号共用一个全局 .run.lock 导致互相误阻塞或 --all 模式锁粒度过粗。

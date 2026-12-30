@@ -73,8 +73,9 @@ _SUPER_MAP = {
 
 
 class _KwsgJNI(_XgsJNI):
-    def __init__(self, env):
+    def __init__(self, env, build_props=None):
         super().__init__(env)
+        self._build_props_override = dict(build_props or {})
         self.static_fields = {}
         self.thrown = None
         self.now_ms = 1767000000000
@@ -101,6 +102,20 @@ class _KwsgJNI(_XgsJNI):
         self.static_fields[('android/os/Build$VERSION', 'RELEASE')] = self.make_string('11')
         self.static_fields[('android/os/Build$VERSION', 'CODENAME')] = self.make_string('REL')
         self.static_fields[('android/os/Build$VERSION', 'SDK')] = self.make_string('30')
+        # 多账号独立指纹：若 profile 提供 build_props，则按该机型覆盖 android.os.Build / VERSION 静态字段；
+        # 未提供时上面默认值与历史版本完全一致（主号零影响）。
+        bp = self._build_props_override
+        if bp:
+            for k in ('MODEL', 'BRAND', 'DEVICE', 'PRODUCT', 'MANUFACTURER', 'HARDWARE',
+                      'FINGERPRINT', 'BOARD', 'DISPLAY', 'ID', 'TAGS', 'TYPE', 'HOST', 'USER'):
+                if k in bp and bp[k] is not None:
+                    self.static_fields[('android/os/Build', k)] = self.make_string(str(bp[k]))
+            if 'RELEASE' in bp and bp['RELEASE'] is not None:
+                self.static_fields[('android/os/Build$VERSION', 'RELEASE')] = self.make_string(str(bp['RELEASE']))
+            if 'CODENAME' in bp and bp['CODENAME'] is not None:
+                self.static_fields[('android/os/Build$VERSION', 'CODENAME')] = self.make_string(str(bp['CODENAME']))
+            if 'SDK' in bp and bp['SDK'] is not None:
+                self.static_fields[('android/os/Build$VERSION', 'SDK')] = self.make_string(str(bp['SDK']))
 
     def _load_cert(self):
         p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kwsg_cert.der')
@@ -1046,20 +1061,23 @@ class _KwsgJNI(_XgsJNI):
 class KwsgSigner:
     """离线 KSecurity.atlasSign（__NS_sig3）签名器。"""
 
-    def __init__(self, root=None, verbose=False, fake_random=b'K' * 64, rooted=False):
+    def __init__(self, root=None, verbose=False, fake_random=b'K' * 64, rooted=False,
+                 build_props=None, sys_props=None):
         import ks_paths
         if root and os.path.isfile(os.path.join(root, 'work', 'sos', 'libkwsgmain.so')):
             sdir = os.path.join(root, 'work', 'sos')
         else:
             sdir = ks_paths.so_dir()
         self.e = UnicornEnv(verbose=verbose, fake_random=fake_random)
+        if sys_props:
+            self.e.sys_props = dict(sys_props)
         apk_cand = os.path.join(root, 'work', 'apks', 'nebula_base.apk') if root else ''
         self.e.apk_path = apk_cand if (apk_cand and os.path.isfile(apk_cand)) else ks_paths.mini_apk_path()
         # 模拟设备 Root 文件特征：libkwsgmain 的 env-check 线程会 fopen 这些 su 路径并据此设置全局状态位 bit61。
         if rooted:
             for su_p in ('/system/xbin/su', '/system/bin/su', '/sbin/su', '/su/bin/su', '/bin/su'):
                 self.e.vfiles[su_p] = b'#!/system/bin/sh\nexit 0\n'
-        self.jni = _KwsgJNI(self.e)
+        self.jni = _KwsgJNI(self.e, build_props=build_props)
         self.e.jni = self.jni
 
         self.jni.app_ctx_h = self.jni.make_obj('com/yxcorp/gifshow/App', {'packageName': self.jni.make_string(_PKG)})
