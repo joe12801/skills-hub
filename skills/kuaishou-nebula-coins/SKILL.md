@@ -5,7 +5,7 @@ display_name: 快手极速版签到/宝箱/视频红包/吃饭睡觉打卡/直�
 description_zh: "自带 Unicorn SO 离线签名、最小 APK 与 H5 Jose VM（__NS_sig4），复用已有登录 token 纯 Python 完成快手极速版签到、宝箱、看视频红包、推送签到、商城、吃饭睡觉打卡、连续打卡、直播多阶段、同城/短剧浏览、快影/萌宠PK/盲盒直报与收藏评论纯回执（零社区留痕）领金币，按日期状态文件幂等防重；不投币、不押注、不发短信。"
 description_en: "Self-contained offline Unicorn signers, minimal APK and H5 Jose VM (__NS_sig4) to run Kuaishou Nebula (Lite) sign-in, treasure box, video red-packet, push sign-in, mall, meal/sleep rewards, streak check-in, live stages, browse/Kepler tasks and receipt-only rewards in pure Python with an existing login token; date-scoped idempotency, no SMS, no staking/betting."
 metadata:
-  version: 1.3.1
+  version: 1.4.0
   tags:
     - kuaishou
     - nebula
@@ -232,10 +232,26 @@ print(h5_extra_tasks.run_h5_extra(c))  # 吃饭补贴 4 餐 + 睡觉/起床领�
   - **裂变拉人/骚扰/隐私/发作品**（`178` 互关、`60141`/`3`/`4`/`60028` 邀好友、`20508` 拉人拆红包、`60184` 通讯录、`61569` 发作品、`20037` 分享）：不做。
   - **搜索任务（外层 `176`）与长计时视频流挂件（`60717`/`60246`）**：搜索任务用户已明确要求停碰；长计时流挂件参数链深、依赖真实 feed 长观看，未打通。其余如步数 `20048`、桌面小组件 `61049`、提现 `137`、养鸭 `223`/`257` 均因硬件/隐私/页面依赖或原则边界不纳入。
 
-## 4. NAS / Linux 定时部署（v1.3.1 起随包内置 `deploy/nas/`）
+### 多账号补充铁律（v1.4.0 新增）
 
-Skill 包内新增 `deploy/nas/` 目录，提供生产环境验证过的编排器与入口脚本：
+16. **多号必须「一号一套真实环境导出的整套 profile + tokens + cookies」，绝不手改 `did` 拼旧 token，绝不共用 `did`/`egid`/`kaw`，绝不并发齐刷。**
+   - `profile.query_raw` 里的 `did`/`oDid`/`rdid`/`egid`/`mod` 与 `kaw` 深度参与 `sig`/`sig3`/`kas`/`__NStokensig` 及 H5 `signInput`，手改或跨机拼合必报 `result=50` 或触发环境风控；本技能只读不回写这些文件。
+   - 普通「应用分身/双开」很多未隔离底层 `ANDROID_ID`，导出的 `did`/`egid` 会撞车。必须用不同真机、云手机实例或确认 `did` 已隔离的模拟器独立实例分别由本人手动在官方 App 登录后导出三件套（`login_device_profile.json`、`login_tokens.json`、`login_cookies.json`），全程不在脚本里收发短信。
+   - 每个号必须有独立的数据目录、当日状态文件（`KS_EXTRA_STATE_FILE`）、写锁、日志与（有条件时）独立出口代理（`KS_PROXY`），定时执行必须**串行 + 号间随机错峰**。技术上完全隔离指纹也不等于免疫平台关联（公网 IP、实名提现账户、行为相似度同样关键），详见 `references/multi-account.md`。
 
-- `deploy/nas/run.sh`：带 `flock -n` 单实例锁的入口，设置 `KS_DATA_DIR` 后调用 `runner.py`；上一趟还在跑时输出 `{"ok":true,"skipped":"already_running"}` 直接退出。
-- `deploy/nas/runner.py`：实现 `daily`（签到 → native-extra → h5-extra → 看视频 N 轮 → 宝箱冷却判断 → 兜底领红包 → 结算）与 `extra-light`（只跑 `extra` = `native-extra` + `h5-extra` 轻量任务），并把 `native-extra` / `h5-extra` 的新旧子任务明细压缩成单行摘要写入 `logs/cron.log`。支持放在 NAS `<BASE_DIR>` 根目录运行，也支持在 Skill 包内原位直接运行。
-- `deploy/nas/README.md`：目录布局、crontab 四趟定时模板（08:12 / 19:47 `daily`，12:23 / 22:17 `extra-light`）与幂等频控说明。
+## 4. NAS / Linux 定时部署与多账号编排（`deploy/nas/`，v1.4.0 升级多号支持）
+
+Skill 包内 `deploy/nas/` 目录提供生产环境验证过的编排器与入口脚本（同时支持 NAS `<BASE_DIR>` 布局与 Skill 包内原位运行）：
+
+- `deploy/nas/run.sh`：统一入口，转交 `runner.py` 按**账号粒度**加写互斥锁（冲突时单号输出 `{"ok":true,"skipped":"already_running"}` 退出）。`status`/`doctor` 为只读不加写锁。
+- `deploy/nas/runner.py`：实现 `daily`（签到 → native-extra → h5-extra → 看视频 N 轮 → 宝箱 → 领红包 → 结算）、`extra-light`（`extra` = `native-extra` + `h5-extra`），以及完整多账号能力：
+  - **单号/默认主号兼容**：不带 `--account`/`--all` 时跑默认主号（`<BASE_DIR>/data`，`logs/daily_extra_state.json`，`.run.lock`），路径和输出格式与 v1.3.x 完全一致。
+  - **多号调度**：`--account acc2`（或 `--account a --account b`）跑指定子号（accounts/<name>）；`--all` 跑主号 + 所有 `enabled=true` 子号，**严格串行**、号间默认随机错峰 `60~180s`（`--account-gap MIN,MAX` 可调）；`--account`/`--all` 放在子命令前后均可识别。
+  - **四重隔离**：每个子号独立 `data/`、`logs/last_run.json`、独立 `daily_extra_state.json`、独立 `.run.lock`；子号子进程环境会先清除继承的 `KS_API_ST`/`KS_API_SALT`/`KS_PROFILE_PATH`/`KS_PROXY` 等全局变量再精确注入，杜绝串号、串 token、串状态、串代理。
+  - **按号代理与开关**：`ks_coins.py` 原生支持 `KS_PROXY`（原生与 H5 共用一个 `requests.Session`，一处代理全链路生效，并 `trust_env=False` 防外部代理变量干扰；异常自动脱敏代理密码）；每个子号 `account.json` 可配 `proxy`、`disable_receipt_tasks`、`enabled`、`note`、`account_jitter`。
+  - **10007 熔断**：任一账号返回 `result=10007`（登录失效）立即停止该号本轮后续写任务，多号模式继续跑下一号，绝不重登或重试轰炸。
+  - **管理与体检子命令**（纯本地零网络）：
+    - `./run.sh accounts [--pretty]`：查看所有号（昵称、did 短哈希、脱敏代理出口、回执开关、错误/告警数）。
+    - `./run.sh accounts-doctor [--pretty] [--fix-permissions]`：检测跨号设备指纹撞车（`did`/`oDid`/`rdid`/`egid`/`kaw`）、同一快手号重复导入（`user_id`/`api_st`）、`__NSWJ`/`h5_st` 缺失、socks 代理缺 PySocks、文件权限过宽；所有敏感值只给 SHA-256 短哈希。
+    - `./run.sh init-account NAME --from-dir DIR [--proxy URL] [--note 备注] [--disable-receipt-tasks] [--disabled] [--force]`：一键建目录、导入凭证、收紧权限（700/600）、离线 `doctor` 与撞车比对（`--force` 覆盖前先自动备份）。
+- `deploy/nas/README.md` 与 `references/multi-account.md`：完整目录布局、crontab 模板、新号接入四步 SOP 与多号风控技术细节。

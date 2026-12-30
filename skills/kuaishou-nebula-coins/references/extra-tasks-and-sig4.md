@@ -241,4 +241,5 @@ i = { sigCatVer: 1, ...getCookie(), ...getUrlSearchParams(url) }
   - 环境变量 `KS_EXTRA_STATE_FILE` 指定时优先；
   - 默认 `<os.path.dirname(abspath(data_dir))>/logs/daily_extra_state.json`（NAS 上即 `<BASE_DIR>/logs/daily_extra_state.json`）。
 - 状态结构：`{"date": "YYYY-MM-DD（北京时间 UTC+8）", "tasks": {"<key>": {"attempts": n, "ts": epoch_sec, "result": ..., "deltaCoin": ...}}}`。日期不等于北京时间今日时自动重置。写入用「同目录临时文件 + `os.replace`」原子替换并设 `0600` 权限；写失败静默降级到内存态（单次进程内仍不会重复）。
-- 与 NAS 编排器 `runner.py` 的关系：`daily_main` 步骤 4 执行 `['native-extra']`，`extra_light_main` 执行 `['extra']`（内部先跑 `native_extra`），因此只要更新 `ks_coins.py` 的 `extra_native_tasks()`，现有 NAS 定时任务（每天 08:12/19:47 `daily`、12:23/22:17 `extra-light`，crontab 无需改动）即可自动覆盖全部新增任务。
+- 与 NAS 编排器 `runner.py` 的关系：`daily_main` 步骤 4 执行 `['native-extra']`，`extra_light_main` 执行 `['extra']`（内部先跑 `native_extra`），因此只要更新 `ks_coins.py` 的 `extra_native_tasks()`，NAS 定时任务（`daily` 与 `extra-light`）即可自动覆盖全部新增任务。
+- v1.4.0 多账号约定：编排器对每个子账号显式注入独立 `KS_EXTRA_STATE_FILE`（`<账号根目录>/logs/daily_extra_state.json`）、独立 `KS_DATA_DIR` 与按号 `KS_PROXY`，并在子进程环境中清除继承的全局 `KS_API_ST`/`KS_API_SALT`/`KS_PROFILE_PATH`/`KS_PROXY` 等覆盖变量；默认主号路径保持 `<BASE_DIR>/logs/daily_extra_state.json` 不变。完整说明见 `references/multi-account.md` 与 `deploy/nas/README.md`。

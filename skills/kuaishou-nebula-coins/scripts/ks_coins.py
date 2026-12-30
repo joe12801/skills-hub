@@ -16,6 +16,12 @@
   3. <data_dir>/login_device_profile.json 与 <data_dir>/login_tokens.json
      （若沿用已有登录项目的 work 目录，直接设 KS_DATA_DIR=<项目>/work 即可，无需复制敏感文件）
 
+多账号/出口隔离环境变量（可选，均向后兼容）：
+  KS_PROXY               独立代理地址（http/https/socks5/socks5h），设置后原生与 H5 请求统一走该代理并忽略外部 HTTP(S)_PROXY；
+                         设为 direct 表示强制直连并忽略外部代理；不设则保持原样。异常信息中的代理密码自动脱敏。
+  KS_EXTRA_STATE_FILE    单次任务当日防重状态文件完整路径（多号时必须各自独立）
+  KS_DISABLE_RECEIPT_TASKS=1  关闭 20040/20039 评论/收藏纯回执任务
+
 子命令：
   doctor         纯本地自检：依赖、SO、mini APK、凭证文件字段与离线签名链（零网络）
   status         只读查看金币余额、签到、宝箱、视频红包状态（默认命令）
@@ -49,6 +55,26 @@ DEFAULT_UA = 'kwai-android'
 
 class EncourageApiError(RuntimeError):
     """业务接口返回非预期 result 或本地配置缺失时抛出（消息已脱敏）。"""
+
+
+def mask_proxy_url(proxy):
+    """脱敏代理地址：去掉用户名与密码，仅保留 scheme://host:port（供日志/体检展示）。"""
+    if not proxy:
+        return ''
+    p = str(proxy).strip()
+    if p.lower() in ('direct', 'none'):
+        return 'direct'
+    try:
+        sp = urllib.parse.urlsplit(p)
+        if not sp.scheme or not sp.hostname:
+            return '***'
+        host = sp.hostname
+        if ':' in host and not host.startswith('['):
+            host = '[%s]' % host
+        port = ':%d' % sp.port if sp.port else ''
+        return '%s://%s%s' % (sp.scheme.lower(), host, port)
+    except Exception:
+        return '***'
 
 
 @contextlib.contextmanager
@@ -118,9 +144,23 @@ class NebulaApiClient:
             tokens_path or os.environ.get('KS_TOKENS_PATH')
             or os.path.join(self.data_dir, 'login_tokens.json')
         )
+        self.proxy = ''
         self._load_secrets_from_disk()
         self._signers = None
         self.http = requests.Session()
+        proxy = (os.environ.get('KS_PROXY') or '').strip()
+        if proxy.lower() in ('direct', 'none'):
+            # 显式直连：不设置 proxies，并忽略外部环境变量 HTTP_PROXY/HTTPS_PROXY/ALL_PROXY
+            self.http.trust_env = False
+            proxy = 'direct'
+        elif proxy:
+            scheme = proxy.split('://', 1)[0].lower() if '://' in proxy else ''
+            if scheme not in ('http', 'https', 'socks5', 'socks5h'):
+                raise EncourageApiError('KS_PROXY 仅支持 http/https/socks5/socks5h:// 代理地址，或 direct 直连')
+            # 原生与 H5 全部共用 self.http：统一绑定该代理并关闭外部代理环境变量读取，防止多号串出口
+            self.http.proxies.update({'http': proxy, 'https': proxy})
+            self.http.trust_env = False
+        self.proxy = proxy
 
     def _load_secrets_from_disk(self):
         if not os.path.isfile(self.profile_path):
@@ -165,6 +205,18 @@ class NebulaApiClient:
         for secret in (self.api_st, self.api_client_salt, self.kaw):
             if secret and len(str(secret)) >= 6:
                 s = s.replace(str(secret), '***')
+        proxy = getattr(self, 'proxy', '') or ''
+        if proxy and proxy not in ('direct', 'none'):
+            if proxy in s:
+                s = s.replace(proxy, mask_proxy_url(proxy))
+            try:
+                sp = urllib.parse.urlsplit(proxy)
+                if sp.password:
+                    for pw in (sp.password, urllib.parse.unquote(sp.password), urllib.parse.quote(urllib.parse.unquote(sp.password), safe='')):
+                        if pw and len(pw) >= 2:
+                            s = s.replace(pw, '***')
+            except Exception:
+                pass
         return s
 
     def _ensure_signers(self):
@@ -1415,6 +1467,10 @@ def run_doctor(args):
         info['hasApiClientSalt'] = bool(c.api_client_salt)
         info['hasKaw'] = bool(c.kaw)
         info['credentialsReady'] = bool(c.api_st and c.api_client_salt)
+        _tk = _read_json_file(c.tokens_path) if os.path.isfile(c.tokens_path) else {}
+        info['hasH5St'] = bool((_tk or {}).get('kuaishou.h5_st'))
+        info['hasNswjCookie'] = ('__NSWJ' in c.cookies)
+        info['proxy'] = mask_proxy_url(getattr(c, 'proxy', ''))
     except Exception as e:
         info['profileLoaded'] = False
         info['credentialsReady'] = False
