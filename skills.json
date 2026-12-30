@@ -719,6 +719,9 @@
       "files": [
         "SKILL.md",
         "assets/login_device_profile.example.json",
+        "deploy/nas/README.md",
+        "deploy/nas/run.sh",
+        "deploy/nas/runner.py",
         "references/api-reference.md",
         "references/extra-tasks-and-sig4.md",
         "references/signing-and-pitfalls.md",

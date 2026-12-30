@@ -5,7 +5,7 @@ display_name: 快手极速版签到/宝箱/视频红包/吃饭睡觉打卡/直�
 description_zh: "自带 Unicorn SO 离线签名、最小 APK 与 H5 Jose VM（__NS_sig4），复用已有登录 token 纯 Python 完成快手极速版签到、宝箱、看视频红包、推送签到、商城、吃饭睡觉打卡、连续打卡、直播多阶段、同城/短剧浏览、快影/萌宠PK/盲盒直报与收藏评论纯回执（零社区留痕）领金币，按日期状态文件幂等防重；不投币、不押注、不发短信。"
 description_en: "Self-contained offline Unicorn signers, minimal APK and H5 Jose VM (__NS_sig4) to run Kuaishou Nebula (Lite) sign-in, treasure box, video red-packet, push sign-in, mall, meal/sleep rewards, streak check-in, live stages, browse/Kepler tasks and receipt-only rewards in pure Python with an existing login token; date-scoped idempotency, no SMS, no staking/betting."
 metadata:
-  version: 1.3.0
+  version: 1.3.1
   tags:
     - kuaishou
     - nebula
@@ -231,3 +231,11 @@ print(h5_extra_tasks.run_h5_extra(c))  # 吃饭补贴 4 餐 + 睡觉/起床领�
   - **真实游戏进度/对局**（`61117` 小游戏、`61539` 消消乐已实测纯回执不涨、`61536` 斗地主/`61290` 掼蛋涉游戏豆输赢、`20206` 游戏大厅）：不做。
   - **裂变拉人/骚扰/隐私/发作品**（`178` 互关、`60141`/`3`/`4`/`60028` 邀好友、`20508` 拉人拆红包、`60184` 通讯录、`61569` 发作品、`20037` 分享）：不做。
   - **搜索任务（外层 `176`）与长计时视频流挂件（`60717`/`60246`）**：搜索任务用户已明确要求停碰；长计时流挂件参数链深、依赖真实 feed 长观看，未打通。其余如步数 `20048`、桌面小组件 `61049`、提现 `137`、养鸭 `223`/`257` 均因硬件/隐私/页面依赖或原则边界不纳入。
+
+## 4. NAS / Linux 定时部署（v1.3.1 起随包内置 `deploy/nas/`）
+
+Skill 包内新增 `deploy/nas/` 目录，提供生产环境验证过的编排器与入口脚本：
+
+- `deploy/nas/run.sh`：带 `flock -n` 单实例锁的入口，设置 `KS_DATA_DIR` 后调用 `runner.py`；上一趟还在跑时输出 `{"ok":true,"skipped":"already_running"}` 直接退出。
+- `deploy/nas/runner.py`：实现 `daily`（签到 → native-extra → h5-extra → 看视频 N 轮 → 宝箱冷却判断 → 兜底领红包 → 结算）与 `extra-light`（只跑 `extra` = `native-extra` + `h5-extra` 轻量任务），并把 `native-extra` / `h5-extra` 的新旧子任务明细压缩成单行摘要写入 `logs/cron.log`。支持放在 NAS `<BASE_DIR>` 根目录运行，也支持在 Skill 包内原位直接运行。
+- `deploy/nas/README.md`：目录布局、crontab 四趟定时模板（08:12 / 19:47 `daily`，12:23 / 22:17 `extra-light`）与幂等频控说明。
