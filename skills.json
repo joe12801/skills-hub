@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 54,
+  "count": 55,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -745,6 +745,24 @@
         "scripts/sos/nebula_mini.apk",
         "scripts/uninative.py",
         "scripts/xgs_offline.py"
+      ]
+    },
+    {
+      "name": "esp32s3-ble-hid",
+      "path": "skills/esp32s3-ble-hid",
+      "description": "把 ESP32-S3 做成 BLE HID 复合设备（蓝牙键盘 + 鼠标 + 媒体/系统键 + 绝对坐标触摸屏），Android 手机不装 App、不 root 即被当成真实键鼠与触屏：arduino-esp32 4.x 新 BLE 库复合 Report Map（ID1 键盘 8B / ID2 鼠标 4B / ID3 Consumer 2B / ID4 触摸屏 6B）、Just Works 绑定配对、MTU 517 + 6~12ms 连接参数、串口 / 网页 / HTTP /raw / TCP 81 长连接指令（TOUCH/HOLD/DRAG/KEY/TEXT/MEDIA/MOVE/CLICK/SCROLL）、adb 只读验证 dumpsys input 与 getevent。含关键踩坑：Pen 描述符被识别成 External Stylus 无 ABS_X/Y、改描述符必须取消配对重配、X/Y 必须在 Generic Desktop 页、Contact ID 必须非恒定、MTU 必须在连接前设、updateConnParams 不能在回调里发、旧鼠标模式 Android 指针加速 40ms 规则、发布固件用占位 secrets 防密钥泄漏。",
+      "entry": "skills/esp32s3-ble-hid/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "firmware/include/secrets.example.h",
+        "firmware/platformio.ini",
+        "firmware/src/main.cpp",
+        "references/latency.md",
+        "references/protocol.md",
+        "references/report-descriptor.md",
+        "references/troubleshooting.md",
+        "scripts/hidctl.py",
+        "scripts/verify_hid.py"
       ]
     }
   ]

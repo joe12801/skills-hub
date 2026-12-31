@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **54** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **55** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -117,6 +117,12 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | 技能 | 说明 |
 |---|---|
 | [`google-voice-caller`](skills/google-voice-caller) | 用远程 Linux 服务器上已登录 Chrome 里的 Google Voice 自动外呼并播报语音：edge-tts 合成 → PulseAudio 虚拟麦克风（null-sink `gvmic` + remap 源 `virtmic`）注入 → CDP 驱动拨号、检测接通、延迟 11 秒跨过谷歌国际路由提示后循环播报约 45 秒、挂断；`gv.py` 一条命令完成 `setup / status / login / login-code / tts / call / hangup / cookies / billing / cron / act / sh`，含余额账单查询与服务器端 cron 每日刷新 Cookie。实测 +86 手机 $0.30/分钟、32 秒扣 $0.30；关键坑：页面出现「已通话时长」≠ 对方接听（先播约 8 秒英文路由提示才振铃），Chrome 会过滤 `*.monitor` 音源必须 remap，登录走 2SV 短信验证码。 |
+
+### 硬件与嵌入式
+
+| 技能 | 说明 |
+|---|---|
+| [`esp32s3-ble-hid`](skills/esp32s3-ble-hid) | 把 ESP32-S3 做成 **BLE HID 复合设备**（蓝牙键盘 + 鼠标 + 媒体/系统键 + 绝对坐标触摸屏），Android 手机不装 App、不 root 即被当成真实键鼠与触屏：arduino-esp32 4.x 新 BLE 库（`BLEServer`/`BLEHIDDevice`）复合 Report Map（ID1 键盘 8B / ID2 鼠标 4B / ID3 Consumer 2B / ID4 触摸屏 6B）、Just Works 绑定配对、`BLE.setMTU(517)` + 6~12ms 连接参数、串口 / 网页 / HTTP `/raw` / TCP 81 长连接指令（`TOUCH`/`HOLD`/`DRAG`/`KEY`/`TEXT`/`MEDIA`/`MOVE`/`CLICK`/`SCROLL`）、adb 只读验证 `dumpsys input` 与 `getevent -pl`。随包带完整固件（`firmware/`）、控制客户端 `hidctl.py` 与验证脚本 `verify_hid.py`。含关键踩坑：Pen 描述符被识别成 External Stylus 且无 ABS_X/Y、改描述符必须取消配对重配、X/Y 必须在 Generic Desktop 页（0x01:0x30/0x31）、Contact ID（0x0D:0x51）必须非恒定、MTU 必须在连接前设、`updateConnParams` 不能在 BLE 回调里发、旧鼠标模式 Android 指针加速 40ms 规则、发布固件用占位 `secrets.example.h` 编译防密钥泄漏。 |
 
 ### 开发与发布
 
