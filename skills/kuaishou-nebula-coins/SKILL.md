@@ -5,7 +5,7 @@ display_name: 快手极速版签到/宝箱/视频红包/吃饭睡觉打卡/直�
 description_zh: "自带 Unicorn SO 离线签名、最小 APK 与 H5 Jose VM（__NS_sig4），复用已有登录 token 纯 Python 完成快手极速版签到、宝箱、看视频红包、推送签到、商城、吃饭睡觉打卡、连续打卡、直播多阶段、同城/短剧浏览、快影/萌宠PK/盲盒直报与收藏评论纯回执（零社区留痕）领金币，按日期状态文件幂等防重；不投币、不押注、不发短信。"
 description_en: "Self-contained offline Unicorn signers, minimal APK and H5 Jose VM (__NS_sig4) to run Kuaishou Nebula (Lite) sign-in, treasure box, video red-packet, push sign-in, mall, meal/sleep rewards, streak check-in, live stages, browse/Kepler tasks and receipt-only rewards in pure Python with an existing login token; date-scoped idempotency, no SMS, no staking/betting."
 metadata:
-  version: 1.5.0
+  version: 1.5.1
   tags:
     - kuaishou
     - nebula
@@ -263,3 +263,11 @@ Skill 包内 `deploy/nas/` 目录提供生产环境验证过的编排器与入�
       - `./run.sh rebind-token NAME [--from-dir DIR | --tokens-file FILE] [--proxy URL] [--no-refresh]`：保持子号原 `profile` 与 `did` 完全不变（文件字节不动，只更新 tokens/cookies 并备份），用其自身 `quickloginToken` 免短信刷新 token；失败绝不删旧凭证，在线验证失败自动禁用。
       - `./run.sh set-enabled NAME on|off`：纯本地开关子号 `enabled`（禁止操作 `default`）。
 - `deploy/nas/README.md`、`references/multi-account.md` 与 `references/device-fingerprint.md`：完整目录布局、crontab 模板、新号接入 SOP、独立虚拟设备指纹原理与多号风控技术细节。
+
+## 附：真机 XSpace（user 999）独立指纹 harness 与凭证恢复工具（tools/u999/）
+
+随包附带 `tools/u999/`：面向需要在本机分身空间（XSpace `userId=999`）用**全新自洽真机独立指纹**登录本人账号并导出三件套的场景（与 `ks_fingerprint.py` 的虚拟指纹生成/quickLogin 路线互补）：
+- `u999_probe_v4.py` + `adb_safe.py`：user 999 专用 Frida 最小 hook 指纹守护 harness（强制 `KS_ADB_SERIAL` 显式指定设备，防误连主号；`STOP_V4` 优雅停机并自动 `force-stop --user 999`）。
+- `fp_login_capture.py`：带硬锁单次防重发与风控单次即停约束的短信登录抓包脚本（每次发码前须获本人当前明确授权）。
+- `build_nas_bundle.py`：从恢复的 `account_login_data`、真实登录后请求 URL、`wcfg.xml` 的 `kaw`/`VIMG_` 与真机 `getprop` 自动组装三件套（同步真机 `build_props`/`sys_props` 保证离线 `sig3` 机型一致），强制阻断网络做 `build_request_any` 离线自检。
+- 详细环境变量与安全红线见 `tools/u999/README.md`。导出的任何凭证文件只留本地受控目录，绝不入库或外发。

@@ -744,7 +744,12 @@
         "scripts/sos/libw_fixed.so",
         "scripts/sos/nebula_mini.apk",
         "scripts/uninative.py",
-        "scripts/xgs_offline.py"
+        "scripts/xgs_offline.py",
+        "tools/u999/README.md",
+        "tools/u999/adb_safe.py",
+        "tools/u999/build_nas_bundle.py",
+        "tools/u999/fp_login_capture.py",
+        "tools/u999/u999_probe_v4.py"
       ]
     },
     {
