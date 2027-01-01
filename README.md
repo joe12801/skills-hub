@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **58** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **59** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -131,6 +131,7 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | [`github-opensource-launch`](skills/github-opensource-launch) | 把一个正在本机运行、含真实配置的项目整理成可公开托管的 GitHub 仓库：敏感信息扫描与脱敏、加固 .gitignore（cookie 备份、日志、缓存、真实运维脚本）、补 LICENSE/NOTICE/CI/badge、创建公开仓库并用带外认证头推送（token 不落盘）、验证线上内容与 CI。 |
 | [`web-api-error-contract`](skills/web-api-error-contract) | 修「前端只报网络错误 / Unexpected token ... is not valid JSON」这类前后端错误契约不一致的问题，并统一 API 错误格式。 |
 | [`sspanel-purchase`](skills/sspanel-purchase) | 在 SSPanel-UIM 机场/游戏加速器面板上完成登录、查余额、充值下单（微信/支付宝扫码出二维码）、等待到账、扣余额购买套餐的完整流程。 |
+| [`skill-install-check`](skills/skill-install-check) | 已安装技能自检：装完技能（或重启后）用一条命令确认到底装没装上。`scripts/check_skills.py` 纯标准库跨平台，逐层核验「目录存在（含软链断链）→ SKILL.md 存在 → frontmatter 合法（顶层 name 与目录名一致、description 非空且 ≥30 字、description_zh/en 不在 metadata 下、LF 换行）→ 目录内 .py 内存 compile 通过 → 已登记冒烟（protocol-orchestrator 的 route.py 判型）」，并区分「文件在 / 已启用 / 能触发」三层；支持全量扫描（自动跳过无 SKILL.md 的普通目录与 `*__skillhub` 备份目录）、指定技能名、`--dir` 指定目录与 `--json` 机器可读输出，退出码 0/1/2 可接 CI；只读不改技能目录、不落 `__pycache__`。附判定口径与失败项 → 原因 → 处理对照表。 |
 
 ### 电商与物流
 

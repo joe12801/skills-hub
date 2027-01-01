@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 58,
+  "count": 59,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -827,6 +827,20 @@
         "agents/openai.yaml",
         "references/diagnostics.md",
         "references/forms.md"
+      ]
+    },
+    {
+      "name": "skill-install-check",
+      "path": "skills/skill-install-check",
+      "description": "检查本机已安装的 WorkBuddy / CodeBuddy 技能是否真的装好了：按「目录存在 → SKILL.md 存在 → frontmatter 合法（顶层 name 与目录名一致、description 非空、LF 换行）→ 脚本语法通过 → 冒烟可跑」逐层核验，并明确区分「文件在」「已启用」「能触发」三层状态；支持检查指定技能或全量扫描，只读不改技能目录，退出码 0/1 可直接接 CI。当用户说「确认这个技能装上了吗」「重启后怎么验证技能」「三件套装好了没」「技能列表里没有」「自检一下已安装技能」「check 一下技能」时使用。不适用于安装、卸载、修复技能本身（用 install.sh、上传 zip 或技能设置页开关）。",
+      "entry": "skills/skill-install-check/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "agents/doubao.yaml",
+        "agents/openai.yaml",
+        "references/checks.md",
+        "references/troubleshooting.md",
+        "scripts/check_skills.py"
       ]
     }
   ]

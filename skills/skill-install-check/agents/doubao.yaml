@@ -1,0 +1,7 @@
+interface:
+  display_name: "技能安装自检"
+  short_description: "装完技能先自检：目录、frontmatter、脚本语法、冒烟一次过"
+  default_prompt: "使用 $skill-install-check 帮我检查已安装的技能是否完整"
+
+policy:
+  allow_implicit_invocation: true
