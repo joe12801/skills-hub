@@ -14,7 +14,7 @@
      （平台只从顶层读 name/description/description_zh/description_en）
   4. SKILL.md 为 LF 换行（CRLF 会让 frontmatter 解析失败）
   5. 目录内 .py 语法通过（内存 compile()，不往技能目录写 __pycache__）
-  6. 已登记技能的冒烟测试（目前登记 protocol-orchestrator 的 route.py 判型）
+  6. 已登记技能的冒烟测试（protocol-orchestrator 的 route.py 判型、protocol-trio 的 trio.py check）
   7. 卫生检查: 技能目录里残留 __pycache__ 只告警，不判失败
 
 退出码: 0=全部通过, 1=有失败项, 2=参数或技能目录错误
@@ -70,6 +70,36 @@ def smoke_protocol_orchestrator(skill_dir):
 
 
 SMOKE_TESTS['protocol-orchestrator'] = smoke_protocol_orchestrator
+
+
+def smoke_protocol_trio(skill_dir):
+    """trio.py check 全过（9 项），且 plan 示例输入判型到 captcha-handling。"""
+    trio = skill_dir / 'scripts' / 'trio.py'
+    if not trio.is_file():
+        return False, '缺少 scripts/trio.py'
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+    base = [sys.executable, str(trio)]
+    try:
+        r1 = subprocess.run(base + ['check'], capture_output=True, text=True,
+                            encoding='utf-8', errors='replace', timeout=60, env=env)
+        if r1.returncode != 0:
+            return False, 'trio.py check 退出码 %s' % r1.returncode
+        r2 = subprocess.run(base + ['plan', '滑块验证码过不去，接口签名 x-argus 对不上'],
+                            capture_output=True, text=True,
+                            encoding='utf-8', errors='replace', timeout=30, env=env)
+    except Exception as e:  # 超时、解释器异常等
+        return False, '执行异常: %s' % e
+    if r2.returncode != 0:
+        return False, '判型退出码 %s' % r2.returncode
+    lines = [l.strip() for l in (r2.stdout or '').splitlines() if '判型结论' in l]
+    if not lines:
+        return False, '未输出「判型结论」'
+    if 'captcha-handling' not in lines[0]:
+        return False, '判型异常: %s' % lines[0]
+    return True, 'trio.py 自检与判型正常（%s）' % lines[0]
+
+
+SMOKE_TESTS['protocol-trio'] = smoke_protocol_trio
 
 
 def resolve_skills_dir(explicit):

@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **59** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **60** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -150,6 +150,7 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 | [`protocol-orchestrator`](skills/protocol-orchestrator) | 协议还原调度中枢：把「把接口/页面交互变成可重复脚本」这类需求拆成多技能架构——先归口（形态/授权/产物/时间盒，授权门落 `work/<case>/scope.md`），再用 `scripts/route.py` 按 `references/routing.json`（强 +3 / 弱 +1 / 否决出局 / 阈值 3 / 平票外层优先）判型，路由到 `protocol-recovery`（接口签名）、`captcha-handling`（人机校验）等专项，专项缺失按模板就地生成或回落通用六步兜底；统一下发三段交付契约（本地运行→协议回放→验收报告）与检查点；含环境层四态阶梯（纯算法/代码执行/补环境/浏览器取证）、移动端判层、证据四标签与负结果判定、工作台装载自检、批量采集节奏、熔断规则（连续 403/限制登录/实名扫脸立即停机）。15 份 references 覆盖判型表、交付契约、授权门、经验回写与 AI 协作边界。 |
 | [`protocol-recovery`](skills/protocol-recovery) | 接口协议与客户端行为复原方法论：用「AI 接管环境 + 最少人工样本 + 单变量差分 + 逐字节验证」把签名参数、加密字段、会话 token 与挑战式交互还原成纯协议实现。七步每步带检查点：接管环境（浏览器控制 + 抓包代理 + 改包重放）→ 采 3 组样本（2 成功 + 1 故意失败）→ 差分定位（`scripts/sample_diff.py` 统计字段形态 + 单变量扰动找强校验字段）→ 算法还原（前端钩子/解包/frida/黑盒拟合哈希与分组加密）→ 逐字节验证（`scripts/sign_verify.py` 要求离线 100% 一致 + 在线连续 ≥12 次）→ 纯协议固化（抄 `assets/protocol_client_template.py`，补环境只作退路）→ 迁移复用。覆盖网页、小程序/APP、native、黑盒四类目标，附七条原则与授权/合规边界。 |
 | [`captcha-handling`](skills/captcha-handling) | 人机校验对齐（滑块拖拽 / 点选 / 字符 / 无感风控）：第一原则是优先降触发率（环境一致性、请求频率、会话复用）而不是堆通过率。五步：归口（授权/账号/产物 + 必现还是偶发）→ 判型（无感类立即转环境层，不在本技能里耗）→ 录 ≥3 次成功交互（起点终点坐标、采样点与时长、设备环境、判定字段）→ 参数化（位移由几何算出、时长落在成功区间且不恒定、保留「快—慢—微调」轨迹形状、事件序列与顺序对齐，验收标准为连续 10 次轨迹两两不同且都能过）→ 对照固化（参数与结果逐次记录、失败归因，接三段交付）。附 `references/forms.md` 录制字段清单与 `references/diagnostics.md` 失败归因、通过率口径与验收报告模板；明确不接打码平台、不做批量注册/撞库。 |
+| [`protocol-trio`](skills/protocol-trio) | 协议还原三件套统一入口：把 `protocol-orchestrator`（调度）、`protocol-recovery`（接口协议还原）、`captcha-handling`（人机校验对齐）合成一个技能，装这一个等于装三个。`scripts/trio.py`：`plan` 复用 `routing.json` 打分判型（主模块 / 跨层子流程 / `--all` 全链阶段 / 移动端分支，支持 `--json`），`list` 列内置模块，`check` 9 项自检；三模块完整正文随包内置在 `modules/<name>/MODULE.md`，触发后只加载命中的模块正文以保持上下文隔离；统一主流程「归口授权 → 判型 → 分派 → 三段交付 → 经验回写」+ 11 条公共铁律。原三件套独立技能保留在仓库中，本技能为合并入口。 |
 
 ### 邮箱
 

@@ -49,7 +49,7 @@ python3 scripts/check_skills.py --json
 | frontmatter | 顶层 name 与目录名一致、顶层 description 非空且 ≥30 字；description_zh/en 不放在 metadata 下 | 见 `references/troubleshooting.md` |
 | 换行 | SKILL.md 不含 CRLF | 转 LF 后重新打包/安装 |
 | Python 语法 | 目录内 .py 全部能 compile（内存编译，不写 `__pycache__`） | 看报错文件与行号 |
-| 冒烟 | 已登记技能跑通（当前登记 protocol-orchestrator 的 route.py 判型） | 单独跑脚本 `--help` 定位 |
+| 冒烟 | 已登记技能跑通（当前登记 protocol-orchestrator 的 route.py 判型、protocol-trio 的 trio.py check） | 单独跑脚本 `--help` 定位 |
 | 卫生 | 无 `__pycache__` 残留（有则 WARN，不算失败） | 清理缓存目录 |
 
 细节与 JSON 字段说明见 `references/checks.md`；常见故障对照表见 `references/troubleshooting.md`。

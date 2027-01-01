@@ -45,6 +45,7 @@
 | 技能 | 冒烟内容 |
 |---|---|
 | `protocol-orchestrator` | `scripts/route.py --help` 退出码 0；输入「滑块验证码过不去，接口签名 x-argus 对不上」输出「结论：」且判型到 `captcha-handling` |
+| `protocol-trio` | `scripts/trio.py check` 退出码 0（9 项内置自检：三模块 `MODULE.md`、脚本内存编译、`route.py` / `sample_diff.py` / `sign_verify.py` 冒烟、关键资源齐全）；`plan` 示例输入输出「判型结论：」且判型到 `captcha-handling` |
 
 新增登记的原则：**无副作用、无网络、输出可断言**（例如 `--help`、本地判型、离线校验脚本），执行时带 `PYTHONDONTWRITEBYTECODE=1` 与 30 秒超时。
 

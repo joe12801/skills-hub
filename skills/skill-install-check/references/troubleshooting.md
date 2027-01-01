@@ -44,6 +44,8 @@
 | 输出 | 可能原因 | 处理 |
 |---|---|---|
 | `缺少 scripts/route.py` | 技能不完整 | 重新安装 `protocol-orchestrator` |
+| `缺少 scripts/trio.py` | 统一入口技能不完整 | 重新安装 `protocol-trio` |
+| `trio.py check 退出码 N` | 包内模块缺失或被改动、子脚本不可跑 | 进入技能目录单独运行 `python scripts/trio.py check` 看 `[FAIL]` 行与 traceback；确认 `modules/` 完整 |
 | `--help 退出码 N` / `判型异常` | 依赖缺失、脚本被改动、`references/routing.json` 丢失 | 进入技能目录单独运行 `python scripts/route.py --help` 看 traceback；确认 `references/` 完整 |
 | `执行异常: Timeout` | 机器卡顿或脚本阻塞等待输入 | 手动运行确认是否卡在交互式提示 |
 

@@ -1,0 +1,7 @@
+interface:
+  display_name: "协议还原三件套"
+  short_description: "一次调用调度 / 还原 / 校验三模块，统一三段交付"
+  default_prompt: "使用 $protocol-trio 帮我完成……"
+
+policy:
+  allow_implicit_invocation: true

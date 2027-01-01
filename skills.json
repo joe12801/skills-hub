@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 59,
+  "count": 60,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -841,6 +841,56 @@
         "references/checks.md",
         "references/troubleshooting.md",
         "scripts/check_skills.py"
+      ]
+    },
+    {
+      "name": "protocol-trio",
+      "path": "skills/protocol-trio",
+      "description": "协议还原三件套统一入口：把 protocol-orchestrator（调度）、protocol-recovery（接口协议还原）、captcha-handling（人机校验对齐）合成一个技能，一次调用完成「归口授权 → 判型 → 分派模块 → 三段交付 → 经验回写」，三模块完整正文随包内置在 modules/ 下，装这一个等于装三个，触发后只加载命中的模块正文以保持上下文隔离。覆盖：接口签名 / 加密参数 / token / 防重放对齐与协议回放脚本，滑块 / 拖拽 / 点选 / 字符验证码 / 人机校验自动化，无感风控与环境层四态（纯算法 / 代码执行 / 补环境 / 浏览器取证），小程序 / APP / APK / dex / native 入口判层，三段交付（本地运行 / 协议回放 / 验收报告），证据四标签、授权门、批量采集节奏、交付形态与经验回写。当用户提到协议还原三件套、三件套一起上、一次跑三个、接口签名复现、参数加密对齐、验证码 / 滑块处理、接口脚本化、协议兼容、抓包差分、补环境、验收报告时使用。不适用于未授权目标、绕过访问控制、批量注册、撞库、打码平台对接。",
+      "entry": "skills/protocol-trio/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "agents/doubao.yaml",
+        "agents/openai.yaml",
+        "modules/captcha-handling/MODULE.md",
+        "modules/captcha-handling/agents/doubao.yaml",
+        "modules/captcha-handling/agents/openai.yaml",
+        "modules/captcha-handling/references/diagnostics.md",
+        "modules/captcha-handling/references/forms.md",
+        "modules/protocol-orchestrator/MODULE.md",
+        "modules/protocol-orchestrator/agents/doubao.yaml",
+        "modules/protocol-orchestrator/agents/openai.yaml",
+        "modules/protocol-orchestrator/references/agent-setup.md",
+        "modules/protocol-orchestrator/references/ai-handoff.md",
+        "modules/protocol-orchestrator/references/batch-pacing.md",
+        "modules/protocol-orchestrator/references/case-contract.md",
+        "modules/protocol-orchestrator/references/delivery-modes.md",
+        "modules/protocol-orchestrator/references/delivery.md",
+        "modules/protocol-orchestrator/references/env-layer.md",
+        "modules/protocol-orchestrator/references/evidence-labels.md",
+        "modules/protocol-orchestrator/references/field-journal.md",
+        "modules/protocol-orchestrator/references/intake.md",
+        "modules/protocol-orchestrator/references/mobile-entry.md",
+        "modules/protocol-orchestrator/references/recovery-loop.md",
+        "modules/protocol-orchestrator/references/routing.json",
+        "modules/protocol-orchestrator/references/routing.md",
+        "modules/protocol-orchestrator/references/tool-bootstrap.md",
+        "modules/protocol-orchestrator/scripts/route.py",
+        "modules/protocol-recovery/MODULE.md",
+        "modules/protocol-recovery/agents/doubao.yaml",
+        "modules/protocol-recovery/agents/openai.yaml",
+        "modules/protocol-recovery/assets/protocol_client_template.py",
+        "modules/protocol-recovery/references/full-prompt-qa.md",
+        "modules/protocol-recovery/references/full-prompt.md",
+        "modules/protocol-recovery/references/playbook.md",
+        "modules/protocol-recovery/references/prompts.md",
+        "modules/protocol-recovery/references/scenarios.md",
+        "modules/protocol-recovery/scripts/sample_diff.py",
+        "modules/protocol-recovery/scripts/sign_verify.py",
+        "references/merge-notes.md",
+        "references/modules.md",
+        "references/pipeline.md",
+        "scripts/trio.py"
       ]
     }
   ]
