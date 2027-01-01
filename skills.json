@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "skills-hub",
-  "count": 55,
+  "count": 58,
   "skills": [
     {
       "name": "actions-remote-desktop",
@@ -768,6 +768,65 @@
         "references/troubleshooting.md",
         "scripts/hidctl.py",
         "scripts/verify_hid.py"
+      ]
+    },
+    {
+      "name": "protocol-orchestrator",
+      "path": "skills/protocol-orchestrator",
+      "description": "把「把某个接口或页面交互变成可重复执行脚本」这类需求拆成可调度的多技能架构：先判型（接口参数对齐 / 挑战式交互 / 小程序包体 / native 校验 / 通用未知），再路由到已安装的专项 skill，专项缺失时按模板就地生成或回落通用六步流程；所有专项统一走三段交付契约（本地运行 → 协议回放 → 验收报告），每段设检查点；另含环境层判断（纯算法 / 代码执行 / 补环境 / 浏览器取证）、移动端判层与交付形态、证据标签与负结果判定、工作台搭建与装载自检、授权门与经验回写、批量采集节奏、还原迭代方法、交付形态与计价、熔断规则与 AI 协作边界。当用户提出接口签名复现、参数加密对齐、验证码/滑块处理、小程序或 APP 接口脚本化、APK/dex/native 校验、补环境与浏览器取证、会话与指纹对齐、批量采集与反爬节奏调优，或要求把零散技能组织成调度/路由架构、搭建 AI 工作台时使用。",
+      "entry": "skills/protocol-orchestrator/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "agents/doubao.yaml",
+        "agents/openai.yaml",
+        "references/agent-setup.md",
+        "references/ai-handoff.md",
+        "references/batch-pacing.md",
+        "references/case-contract.md",
+        "references/delivery-modes.md",
+        "references/delivery.md",
+        "references/env-layer.md",
+        "references/evidence-labels.md",
+        "references/field-journal.md",
+        "references/intake.md",
+        "references/mobile-entry.md",
+        "references/recovery-loop.md",
+        "references/routing.json",
+        "references/routing.md",
+        "references/tool-bootstrap.md",
+        "scripts/route.py"
+      ]
+    },
+    {
+      "name": "protocol-recovery",
+      "path": "skills/protocol-recovery",
+      "description": "接口协议与客户端行为复原方法论：用「AI 接管运行环境 + 最少人工样本 + 单变量差分定位 + 逐字节验证」把目标系统的签名参数、加密字段、会话 token 与挑战式交互（滑块/点选等）还原为本地可独立运行的纯协议实现。适用于接口联调对齐、跨端协议兼容、自动化测试脚本编写、自有或授权系统的回归测试、SDK 缺失时的协议复刻等工程场景；流程可整体迁移到网页接口、小程序、APP、native 层，也可直接复述给 Claude/GPT/Gemini 等其它模型使用。当用户要做接口签名复现、参数加密对齐、协议兼容开发、把手工操作转成可重复执行的 HTTP 流程、或评估某个交互能否被脚本化时使用。",
+      "entry": "skills/protocol-recovery/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "agents/doubao.yaml",
+        "agents/openai.yaml",
+        "assets/protocol_client_template.py",
+        "references/full-prompt-qa.md",
+        "references/full-prompt.md",
+        "references/playbook.md",
+        "references/prompts.md",
+        "references/scenarios.md",
+        "scripts/sample_diff.py",
+        "scripts/sign_verify.py"
+      ]
+    },
+    {
+      "name": "captcha-handling",
+      "path": "skills/captcha-handling",
+      "description": "处理「人机校验（滑块拖拽 / 点选 / 字符 / 无感风控）挡住流程」这一类问题，做法是判形态 → 录一次成功交互 → 把人的动作参数化 → 逐次对照验证，而不是靠猜或堆重试。适用于自有或已获授权系统的自动化回归测试、内部工具对接、公开靶场演练；无感风控类先走环境层（环境一致性）再谈交互层。当用户提出滑块、拖拽、点选、字符校验自动化，或『校验过不去但接口本身没问题』时使用。不适用于绕过第三方站点的人机校验、批量注册、撞库、代过人机校验服务。",
+      "entry": "skills/captcha-handling/SKILL.md",
+      "files": [
+        "SKILL.md",
+        "agents/doubao.yaml",
+        "agents/openai.yaml",
+        "references/diagnostics.md",
+        "references/forms.md"
       ]
     }
   ]

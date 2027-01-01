@@ -2,7 +2,7 @@
 
 个人技能库：把一条条真实跑通过的工作流固化成可复用的技能，交给 AI 助手直接执行。
 
-共 **55** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
+共 **58** 个技能。每个技能是一个独立目录，含 `SKILL.md`（触发条件与铁律）、`scripts/`（可执行脚本）、`references/`（接口与排障资料）。
 
 ## 安装
 
@@ -145,6 +145,10 @@ python3 scripts/pack_skill.py oci-tenant-lookup --out ~/Downloads
 |---|---|
 | [`android-hotspot-capture`](skills/android-hotspot-capture) | Windows 开移动热点抓安卓 App 包与协议逆向全流程：自动安装/修复 Wireshark、Npcap、VC++ 1603（用 vs/18 的 14.52 版）与 pktmon 免安装备选；按 `InterfaceGuid` 匹配热点虚拟网卡（避开 `InterfaceIndex` ≠ `tshark -D` 序号与中文接口名坑）；无线调试配对、APK/split 提取与安装注意；Root 机自动对齐版本部署 frida-server（回环监听 + adb 自动分配本地转发端口），用 Frida 17 keylog 不装 CA 解密 HTTPS（兼容 Frida 17 无 `getGlobalExportByName` / 多进程自动重挂 / 默认 detach 保活 App）；`--keylog` 抓包与密钥同步启停并自动解密出域名排行与 HTTP/1.1+HTTP/2 摘要；自带 native socket 追踪、Frida 17 Java bridge esbuild 自动打包运行器、Cipher/Mac/MessageDigest 加解密 hook 与 RPC 主动调用、androguard DEX 检索工具，附全套踩坑手册、JNI 索引与登录链/签名/设备指纹逆向方法论。 |
 | [`kuaishou-nebula-coins`](skills/kuaishou-nebula-coins) | 快手极速版（NEBULA，`14.11.40.12202`）纯 Python 签到、宝箱、看视频红包、推送签到、商城浏览、吃饭补贴、睡觉/起床打卡、连续打卡每日签到、直播多阶段（`61199`/`61244`）、同城/短剧/直播挂件、Kepler 内层直报与收藏/评论纯回执（`20040`/`20039` 零社区留痕）领金币：自带 Unicorn SO 离线签名（`sig`/`__NS_sig3`/`__NS_xfalcon`/`kas`）与最小化 APK，本地 Node 跑 `Jose` VM 生成 H5 `__NS_sig4`（无 node 自动跳过），`daily_extra_state.json` 按北京时间幂等防重。随包内置 `deploy/nas/` 编排器：v1.4.0 起支持多账号一号一独立目录/锁/日志/当日状态/独立代理（`KS_PROXY`）/回执开关，`--all` 串行随机错峰、10007 单号熔断、`accounts-doctor` 指纹撞车体检与 `init-account` 一键导入；**v1.5.0 新增 `scripts/ks_fingerprint.py` 独立虚拟设备指纹与免短信绑定**：离线生成 8 款真实机型自洽 profile（同步 `build_props`/`sys_props` 进 Unicorn 签名器，官方默认 `kaw`、`R_I_N_I` 初始画像、移除 `pUid` 防 preUserId 泄漏），用非主号子号已有 `quickloginToken` 调 `quickLogin` 换取服务端在新指纹上签发的 token，支持 `bind-fingerprint`/`gen-fingerprint`/`rebind-token`（保持 `did` 不变刷新）/`set-enabled`；硬编码接口白名单、绝不包含任何短信接口、遇 `400023`/滑块单次即停不重试、主号硬保护、绑定失败零落盘、验证失败自动禁用。任务客户端 `ks_coins.py` 不含任何登录/短信接口、Cookie 仅内存不落盘；明确不投币、不押注竞猜、不抽扣币转盘、不查征信借款、不碰第三方回调、不上报步数、不碰提现（`137`）与搜索 `176`；2026-12-30 实测单账号原生新任务 `totalCoin` `14395 → 24090`（+9695 逐笔到账）。v1.5.1 附带 `tools/u999/` 真机 XSpace（user 999）独立指纹 Frida harness、单次防重发登录抓包与内存会话凭证三件套离线组装自检工具（须显式 `KS_ADB_SERIAL`、不含短信重试、凭证只留本地） |
+
+| [`protocol-orchestrator`](skills/protocol-orchestrator) | 协议还原调度中枢：把「把接口/页面交互变成可重复脚本」这类需求拆成多技能架构——先归口（形态/授权/产物/时间盒，授权门落 `work/<case>/scope.md`），再用 `scripts/route.py` 按 `references/routing.json`（强 +3 / 弱 +1 / 否决出局 / 阈值 3 / 平票外层优先）判型，路由到 `protocol-recovery`（接口签名）、`captcha-handling`（人机校验）等专项，专项缺失按模板就地生成或回落通用六步兜底；统一下发三段交付契约（本地运行→协议回放→验收报告）与检查点；含环境层四态阶梯（纯算法/代码执行/补环境/浏览器取证）、移动端判层、证据四标签与负结果判定、工作台装载自检、批量采集节奏、熔断规则（连续 403/限制登录/实名扫脸立即停机）。15 份 references 覆盖判型表、交付契约、授权门、经验回写与 AI 协作边界。 |
+| [`protocol-recovery`](skills/protocol-recovery) | 接口协议与客户端行为复原方法论：用「AI 接管环境 + 最少人工样本 + 单变量差分 + 逐字节验证」把签名参数、加密字段、会话 token 与挑战式交互还原成纯协议实现。七步每步带检查点：接管环境（浏览器控制 + 抓包代理 + 改包重放）→ 采 3 组样本（2 成功 + 1 故意失败）→ 差分定位（`scripts/sample_diff.py` 统计字段形态 + 单变量扰动找强校验字段）→ 算法还原（前端钩子/解包/frida/黑盒拟合哈希与分组加密）→ 逐字节验证（`scripts/sign_verify.py` 要求离线 100% 一致 + 在线连续 ≥12 次）→ 纯协议固化（抄 `assets/protocol_client_template.py`，补环境只作退路）→ 迁移复用。覆盖网页、小程序/APP、native、黑盒四类目标，附七条原则与授权/合规边界。 |
+| [`captcha-handling`](skills/captcha-handling) | 人机校验对齐（滑块拖拽 / 点选 / 字符 / 无感风控）：第一原则是优先降触发率（环境一致性、请求频率、会话复用）而不是堆通过率。五步：归口（授权/账号/产物 + 必现还是偶发）→ 判型（无感类立即转环境层，不在本技能里耗）→ 录 ≥3 次成功交互（起点终点坐标、采样点与时长、设备环境、判定字段）→ 参数化（位移由几何算出、时长落在成功区间且不恒定、保留「快—慢—微调」轨迹形状、事件序列与顺序对齐，验收标准为连续 10 次轨迹两两不同且都能过）→ 对照固化（参数与结果逐次记录、失败归因，接三段交付）。附 `references/forms.md` 录制字段清单与 `references/diagnostics.md` 失败归因、通过率口径与验收报告模板；明确不接打码平台、不做批量注册/撞库。 |
 
 ### 邮箱
 
